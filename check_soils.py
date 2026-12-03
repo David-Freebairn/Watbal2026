@@ -25,7 +25,7 @@ SITE_STANDARD = {
     'U': 0.0,                      # stage 1 evaporation off; Cona carries evaporation
     'AMC': 'howleaky',             # uncapped AMC, CN entered at average wetness
     'CN_reduction': 14.8,          # CN reduction at full cover, common to all sites
-    'sed_cover_coef': 0.057,       # exponential sediment-cover coefficient
+    'sed_cover_coef': 0.060,       # exponential sediment-cover coefficient (Dec 2026 refit)
 }
 PAWC_TOL_MM = 1.0
 
