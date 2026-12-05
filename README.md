@@ -245,10 +245,19 @@ Validated against HowLeaky V6 outputs and observed runoff/erosion data from the 
 
 *Note: Watbal2026 requires CN80 to match HL's CN83 due to minor differences in AMC implementation.*
 
+### Benchmark data: Greenmount, Greenwood and Wallumbilla (December 2026)
+
+The site soil files (`Soils/*_2026*.soil`) and crop files (`Vegetation descriptions/Contour bay catchments 2026/`) are calibrated against the contour bay catchment records published as:
+
+> Freebairn, D.M. and Wockner, G.H. (2026). *Queensland contour bay catchment benchmark data: Greenmount, Greenwood and Wallumbilla* [Data set]. Zenodo. https://doi.org/10.5281/zenodo.24772738 (all versions; version 1.3.1: https://doi.org/10.5281/zenodo.24851074)
+
+Data repository: https://github.com/David-Freebairn/Southern-Queensland-small-catchment-data. Its `calibration/refit_dec2026/` holds the fitted parameters, the statistics and the scripts that run Watbal2026 on the three sites (daily runoff NSE 0.73, monthly 0.80, PAW RMSE 36 mm across the three sites).
+
 ---
 
 ## Source References
 
+- **Contour bay catchment benchmark data** (Greenmount, Greenwood, Wallumbilla): [doi:10.5281/zenodo.24772738](https://doi.org/10.5281/zenodo.24772738)
 - **HowLeaky-Core** (C# source): [github.com/HowLeaky/HowLeaky-Core](https://github.com/HowLeaky/HowLeaky-Core)
 - **HowLeaky Manual V5** (2018): algorithm descriptions and equations
 - **SILO climate database**: [www.longpaddock.qld.gov.au/silo](https://www.longpaddock.qld.gov.au/silo/)
