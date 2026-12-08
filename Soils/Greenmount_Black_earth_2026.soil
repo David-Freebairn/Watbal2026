@@ -28,5 +28,7 @@
       <CNReferenceWetness>0.25</CNReferenceWetness>
       <SedCoverCoef>0.060</SedCoverCoef>
       <SedimentWinterFraction>1</SedimentWinterFraction>
+      <!-- Suspended sediment bare-soil concentration (g/L). TSS = A*exp(-0.038*cover%)*Q/100 (t/ha). Dec 2026 refit. -->
+      <SuspSedConc_A>12.51</SuspSedConc_A>
   </SoilType>
 </SoilDataTemplate>

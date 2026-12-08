@@ -13,7 +13,7 @@
     <PAWC Count="4" value1="23" value2="38" value3="18" value4="42" default4="42" Units="mm" Comments=" (Total = 121mm)"/>
     <MaxDailyDrainVolume Count="4" value1="8" value2="10" default2="12" value3="5" default3="6" value4="15" Units="mm"/>
     <Stage2SoilEvap_Cona LastModified="29/06/2012">3</Stage2SoilEvap_Cona>
-    <Stage1SoilEvap_U LastModified="29/06/2012">5</Stage1SoilEvap_U>
+    <Stage1SoilEvap_U Comments="Set to zero: removes one parameter; no data to support a non-zero value (Watbal2026 Dec 2026)">0</Stage1SoilEvap_U>
     <RunoffCurveNumber LastModified="29/06/2012">73</RunoffCurveNumber>
     <RedInCNAtFullCover default="20" LastModified="24/10/2012">10</RedInCNAtFullCover>
     <MaxRedInCNDueToTill LastModified="29/06/2012">1</MaxRedInCNDueToTill>

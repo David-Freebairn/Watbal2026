@@ -28,5 +28,6 @@
       <CNReferenceWetness>0.25</CNReferenceWetness>
       <SedCoverCoef>0.060</SedCoverCoef>
       <SedimentWinterFraction>1</SedimentWinterFraction>
+      <SuspSedConc_A>12.51</SuspSedConc_A>
   </SoilType>
 </SoilDataTemplate>
