@@ -719,6 +719,21 @@ def daily_water_balance(
                        cover_coef=getattr(soil, 'sed_cover_coef', None))
     sed *= (_wsed + (1.0 - _wsed) * _season)
 
+    # -- 8. Suspended sediment ------------------------------------------------
+    # Concentration formula fitted to three-site event data (Dec 2026):
+    #   TSS (g/L) = A * exp(-0.038 * cover%) * Q/100
+    # where A is the site bare-soil suspended concentration (g/L) stored in the
+    # soil file as <SuspSedConc_A>, Q is daily runoff (mm), and 0.038 is the
+    # cover decay coefficient (per % cover, shared across sites).
+    # Only computed when runoff > 1 mm (same threshold as total sediment).
+    susp_sed_a = getattr(soil, 'susp_sed_conc_a', None)
+    if susp_sed_a is not None and runoff > 1.0:
+        cover_pct = min(100.0, total_cover * 100.0)
+        tss_conc = susp_sed_a * np.exp(-0.038 * cover_pct)        # g/L
+        susp_sed = tss_conc * runoff / 100.0                       # t/ha
+    else:
+        susp_sed = 0.0
+
     return {
         'sw'          : sw,
         'sw_total'    : total_sw,
@@ -729,6 +744,7 @@ def daily_water_balance(
         'transp'      : transp,
         'et'          : es + transp,
         'sediment'    : sed,
+        'susp_sed'    : susp_sed,
         'sumes1'      : sumes1,
         'sumes2'      : sumes2,
         't_since_wet' : t_since_wet,

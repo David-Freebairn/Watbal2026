@@ -139,7 +139,8 @@ def read_soil_xml(filepath):
     for tag, attr, cast in [('CoverEffectWinterFraction', 'cover_winter_frac', float),
                             ('SedimentWinterFraction', 'sed_winter_frac', float),
                             ('StormSeasonPeakDOY', 'storm_peak_doy', int),
-                            ('SedCoverCoef', 'sed_cover_coef', float)]:
+                            ('SedCoverCoef', 'sed_cover_coef', float),
+                            ('SuspSedConc_A', 'susp_sed_conc_a', float)]:
         el = st.find(tag)
         if el is not None and (el.text or '').strip():
             setattr(profile, attr, cast(float(el.text)))
