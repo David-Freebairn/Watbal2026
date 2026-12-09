@@ -10,7 +10,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "core"))
 
 import streamlit as st
-st.set_page_config(page_title="Run summaries", page_icon="📋", layout="wide")
+from pathlib import Path as _P
+_ICON = str(_P(__file__).resolve().parent.parent / "assets" / "watbal_icon.png")
+st.set_page_config(page_title="Run summaries", page_icon=_ICON, layout="wide")
 
 
 import pandas as pd

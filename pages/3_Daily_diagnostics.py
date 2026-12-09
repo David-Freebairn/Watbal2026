@@ -18,7 +18,9 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-st.set_page_config(page_title="Daily diagnostics", page_icon="📈", layout="wide")
+from pathlib import Path as _P
+_ICON = str(_P(__file__).resolve().parent.parent / "assets" / "watbal_icon.png")
+st.set_page_config(page_title="Daily diagnostics", page_icon=_ICON, layout="wide")
 
 from core.styles import apply_styles, load_station
 from core.slope import slope_inputs, apply_slope

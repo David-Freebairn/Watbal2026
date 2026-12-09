@@ -16,7 +16,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
-st.set_page_config(page_title="Climate summary", page_icon="📅", layout="wide")
+from pathlib import Path as _P
+_ICON = str(_P(__file__).resolve().parent.parent / "assets" / "watbal_icon.png")
+st.set_page_config(page_title="Climate summary", page_icon=_ICON, layout="wide")
 
 from core.styles import apply_styles, load_station
 from core.nav import HOME

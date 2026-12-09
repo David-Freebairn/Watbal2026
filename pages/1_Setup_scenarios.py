@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "core"))
 
 import streamlit as st
-st.set_page_config(page_title="Setup scenarios", page_icon="⚙️", layout="wide")
+from pathlib import Path as _P
+_ICON = str(_P(__file__).resolve().parent.parent / "assets" / "watbal_icon.png")
+st.set_page_config(page_title="Setup scenarios", page_icon=_ICON, layout="wide")
 
 
 import pandas as pd
@@ -144,19 +146,24 @@ def _save_results(results: list):
 _load_session()
 
 # ── Page header ───────────────────────────────────────────────────────────────
-hcol1, hcol2 = st.columns([9, 1], vertical_alignment="center")
+hcol1, hcol2, hcol3 = st.columns([7, 2, 1], vertical_alignment="center")
 with hcol1:
-    st.title("💧 Waterbal2026")
-    st.caption("PERFECT/HowLeaky soil water balance — compare locations, "
-               "soils and land management")
+    st.title("Waterbal2026")
+    st.markdown("<p style='font-size:1.05rem;margin-top:-0.6rem;color:#444;'>"
+                "Hydrology, erosion and sediment estimates using daily water balance"
+                "</p>", unsafe_allow_html=True)
 with hcol2:
-    if st.button("ℹ️ Info", use_container_width=True):
+    _art = ROOT / "assets" / "watbal_header.png"
+    if _art.exists():
+        st.image(str(_art), width=120)
+with hcol3:
+    if st.button("ℹ️ Info", width="stretch"):
         st.session_state["_show_info"] = not st.session_state.get("_show_info", False)
 
 if st.session_state.get("_show_info"):
     st.markdown("""
 ---
-#### 💧 WATBAL2026
+#### WATBAL2026
 
 **Why?**
 Watbal2026 is a reenactment of previous water balance models using Claude to build Python script to explore the logistics of building a stand-alone model that captures the more important functions of previous developments.
@@ -199,6 +206,167 @@ Thomas GA, Titmarsh GW, Freebairn DM, Radford BJ (2007). No-tillage and conserva
     )
 
 st.divider()
+
+# Stations with less observed rainfall than this are left out of the search
+# results and the browse table (they still show, in red, on the map).
+_MIN_PCT_LIST = 50
+
+
+def _station_map():
+    """Reliability map (all stations, colour-coded). Click a marker to select."""
+    rel_df = _load_rel()
+    if rel_df is not None:
+        with st.expander("Station reliability map", expanded=False):
+            map_data = rel_df.reset_index().copy()
+            map_data = map_data[
+                map_data["lat"].notna() & map_data["lon"].notna() &
+                (map_data["lat"] > -45) & (map_data["lat"] < -10) &
+                (map_data["lon"] > 110) & (map_data["lon"] < 155)
+            ].copy()
+
+            f1, f2, f3 = st.columns([2, 2, 2])
+            with f1:
+                states = ["All"] + sorted(rel_df["state"].dropna().unique().tolist())
+                filter_state = st.selectbox("Filter by state", states, key="map_state")
+            with f2:
+                min_pct = st.slider("Min. % observed", 0, 100, 0, step=10, key="map_pct")
+            with f3:
+                filtered = map_data.copy()
+                if filter_state != "All":
+                    filtered = filtered[filtered["state"] == filter_state]
+                filtered = filtered[filtered["pct_observed"] >= min_pct]
+                st.metric("Stations shown", len(filtered))
+
+            map_data = filtered
+
+            import plotly.express as px
+
+            def _rel_label(pct):
+                if pct >= 90:  return ">=90%  reliable"
+                if pct >= 50:  return "50-89%  patchy"
+                return "<50%  poor"
+
+            _plot = map_data[["lat","lon","name","station_id","pct_observed"]].copy()
+            _plot["Reliability"] = _plot["pct_observed"].apply(_rel_label)
+            _plot["hover"] = (
+                _plot["name"] + "  (#" +
+                _plot["station_id"].astype(str) + ")  " +
+                _plot["pct_observed"].round(0).astype(int).astype(str) + "% observed"
+            )
+            _cmap = {
+                ">=90%  reliable": "#2e7d32",
+                "50-89%  patchy":  "#e8a33d",
+                "<50%  poor":      "#c0392b",
+            }
+            _order = [">=90%  reliable", "50-89%  patchy", "<50%  poor"]
+
+            sel_stn = st.session_state.get("we_station")
+            if sel_stn:
+                import pandas as _pd
+                _sel_row = _pd.DataFrame([{
+                    "lat": sel_stn["lat"], "lon": sel_stn["lon"],
+                    "name": sel_stn["name"], "station_id": sel_stn.get("id", ""),
+                    "pct_observed": 100,
+                    "Reliability": "Selected",
+                    "hover": f"SELECTED: {sel_stn['name']}",
+                }])
+                _plot = _pd.concat([_plot, _sel_row], ignore_index=True)
+                _cmap["Selected"] = "#FFD700"
+                _order = ["Selected"] + _order
+
+            fig_map = px.scatter_map(
+                _plot, lat="lat", lon="lon",
+                color="Reliability",
+                color_discrete_map=_cmap,
+                category_orders={"Reliability": _order},
+                hover_name="hover",
+                hover_data={"lat": False, "lon": False,
+                            "Reliability": False, "pct_observed": False},
+                zoom=4, center={"lat": -27.0, "lon": 134.0},
+                height=520,
+            )
+            for trace in fig_map.data:
+                if trace.name == "Selected":
+                    trace.marker.size = 20
+                    trace.marker.opacity = 1.0
+                    trace.marker.symbol = "star"
+                else:
+                    trace.marker.size = 8
+                    trace.marker.opacity = 0.75
+            fig_map.update_layout(
+                map_style="open-street-map",
+                margin=dict(l=0, r=0, t=0, b=0),
+                legend=dict(
+                    title="Reliability", orientation="h",
+                    x=0.5, xanchor="center", y=-0.06,
+                    font=dict(size=12),
+                ),
+            )
+            _map_evt = st.plotly_chart(
+                fig_map, use_container_width=True,
+                on_select="rerun", selection_mode="points",
+                key="station_map",
+            )
+            if (_map_evt and hasattr(_map_evt, "selection") and
+                    _map_evt.selection.points):
+                pt = _map_evt.selection.points[0]
+                clat = pt.get("lat") or pt.get("y")
+                clon = pt.get("lon") or pt.get("x")
+                if clat and clon:
+                    import numpy as np
+                    dists = ((map_data["lat"] - clat)**2 +
+                             (map_data["lon"] - clon)**2)
+                    nearest = map_data.iloc[dists.argmin()]
+                    s_info = {
+                        "id":    int(nearest["station_id"]),
+                        "name":  nearest["name"],
+                        "label": f"{nearest['name']}  [{nearest['state']}]",
+                        "lat":   float(nearest["lat"]),
+                        "lon":   float(nearest["lon"]),
+                        "state": nearest["state"],
+                    }
+                    set_station(s_info)
+                    st.session_state["climate_source"] = "silo"
+                    st.session_state["climate_label"]  = nearest["name"]
+                    _save_session()
+                    st.rerun()
+
+            st.caption("Green >=90% observed  Amber 50-89%  Red <50%  Gold = selected")
+
+
+
+def _station_table():
+    """Browse list of stations with >= _MIN_PCT_LIST % observed data."""
+    rel_df = _load_rel()
+    with st.expander(f"Browse stations table  (≥{_MIN_PCT_LIST}% observed)"):
+        if rel_df is not None:
+            import pandas as _pd
+            disp = rel_df.reset_index()
+            disp = disp[disp["pct_observed"] >= _MIN_PCT_LIST][
+                ["station_id","name","state","lat","lon",
+                 "pct_observed","first_date","last_date"]
+            ].sort_values("pct_observed", ascending=False)
+            sel_tbl = st.dataframe(
+                disp, use_container_width=True, height=260,
+                on_select="rerun", selection_mode="single-row", hide_index=True,
+            )
+            if sel_tbl and sel_tbl.selection.rows:
+                row = disp.iloc[sel_tbl.selection.rows[0]]
+                s_info = {
+                    "id":    int(row["station_id"]),
+                    "name":  row["name"],
+                    "label": f"{row['name']}  [{row['state']}]",
+                    "lat":   float(row["lat"]),
+                    "lon":   float(row["lon"]),
+                    "state": row["state"],
+                }
+                set_station(s_info)
+                st.session_state["climate_source"] = "silo"
+                st.session_state["climate_label"]  = row["name"]
+                _save_session()
+                st.rerun()
+
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # STEP 1: Climate selection
@@ -358,14 +526,22 @@ elif mode == "silo":
     results = st.session_state.get("_silo_results", [])
     if results:
         rel_df = _load_rel()
-        st.markdown(f"**{len(results)} station(s) found:**")
-        for s in results[:15]:
-            pct = None
-            if rel_df is not None:
-                try:
-                    pct = float(rel_df.loc[int(s["id"]), "pct_observed"])
-                except Exception:
-                    pass
+
+        def _pct(sid):
+            try:
+                return float(rel_df.loc[int(sid), "pct_observed"])
+            except Exception:
+                return None          # not in the reliability table: keep
+
+        shown = [r for r in results
+                 if (_pct(r["id"]) is None or _pct(r["id"]) >= _MIN_PCT_LIST)]
+        n_hidden = len(results) - len(shown)
+        st.markdown(f"**{len(shown)} station(s) found**"
+                    + (f"  <span style='color:#888;font-size:0.85rem;'>· {n_hidden} with "
+                       f"&lt;{_MIN_PCT_LIST}% observed data hidden</span>" if n_hidden else ""),
+                    unsafe_allow_html=True)
+        for s in shown[:15]:
+            pct = _pct(s["id"])
             lbl = (f"📌  {s['name']}  [{s['state']}]  "
                    f"({s['lat']:.3f}, {s['lon']:.3f})  —  {reliability_label(pct)}")
             if st.button(lbl, key=f"pick_{s['id']}", use_container_width=True):
@@ -430,155 +606,12 @@ elif mode == "silo":
             st.session_state.pop("we_station", None)
             st.rerun()
 
-        # Map
-        rel_df = _load_rel()
-        if rel_df is not None:
-            with st.expander("Station reliability map", expanded=False):
-                map_data = rel_df.reset_index().copy()
-                map_data = map_data[
-                    map_data["lat"].notna() & map_data["lon"].notna() &
-                    (map_data["lat"] > -45) & (map_data["lat"] < -10) &
-                    (map_data["lon"] > 110) & (map_data["lon"] < 155)
-                ].copy()
-
-                f1, f2, f3 = st.columns([2, 2, 2])
-                with f1:
-                    states = ["All"] + sorted(rel_df["state"].dropna().unique().tolist())
-                    filter_state = st.selectbox("Filter by state", states, key="map_state")
-                with f2:
-                    min_pct = st.slider("Min. % observed", 0, 100, 0, step=10, key="map_pct")
-                with f3:
-                    filtered = map_data.copy()
-                    if filter_state != "All":
-                        filtered = filtered[filtered["state"] == filter_state]
-                    filtered = filtered[filtered["pct_observed"] >= min_pct]
-                    st.metric("Stations shown", len(filtered))
-
-                map_data = filtered
-
-                import plotly.express as px
-
-                def _rel_label(pct):
-                    if pct >= 90:  return ">=90%  reliable"
-                    if pct >= 50:  return "50-89%  patchy"
-                    return "<50%  poor"
-
-                _plot = map_data[["lat","lon","name","station_id","pct_observed"]].copy()
-                _plot["Reliability"] = _plot["pct_observed"].apply(_rel_label)
-                _plot["hover"] = (
-                    _plot["name"] + "  (#" +
-                    _plot["station_id"].astype(str) + ")  " +
-                    _plot["pct_observed"].round(0).astype(int).astype(str) + "% observed"
-                )
-                _cmap = {
-                    ">=90%  reliable": "#2e7d32",
-                    "50-89%  patchy":  "#e8a33d",
-                    "<50%  poor":      "#c0392b",
-                }
-                _order = [">=90%  reliable", "50-89%  patchy", "<50%  poor"]
-
-                sel_stn = st.session_state.get("we_station")
-                if sel_stn:
-                    import pandas as _pd
-                    _sel_row = _pd.DataFrame([{
-                        "lat": sel_stn["lat"], "lon": sel_stn["lon"],
-                        "name": sel_stn["name"], "station_id": sel_stn.get("id", ""),
-                        "pct_observed": 100,
-                        "Reliability": "Selected",
-                        "hover": f"SELECTED: {sel_stn['name']}",
-                    }])
-                    _plot = _pd.concat([_plot, _sel_row], ignore_index=True)
-                    _cmap["Selected"] = "#FFD700"
-                    _order = ["Selected"] + _order
-
-                fig_map = px.scatter_map(
-                    _plot, lat="lat", lon="lon",
-                    color="Reliability",
-                    color_discrete_map=_cmap,
-                    category_orders={"Reliability": _order},
-                    hover_name="hover",
-                    hover_data={"lat": False, "lon": False,
-                                "Reliability": False, "pct_observed": False},
-                    zoom=4, center={"lat": -27.0, "lon": 134.0},
-                    height=520,
-                )
-                for trace in fig_map.data:
-                    if trace.name == "Selected":
-                        trace.marker.size = 20
-                        trace.marker.opacity = 1.0
-                        trace.marker.symbol = "star"
-                    else:
-                        trace.marker.size = 8
-                        trace.marker.opacity = 0.75
-                fig_map.update_layout(
-                    map_style="open-street-map",
-                    margin=dict(l=0, r=0, t=0, b=0),
-                    legend=dict(
-                        title="Reliability", orientation="h",
-                        x=0.5, xanchor="center", y=-0.06,
-                        font=dict(size=12),
-                    ),
-                )
-                _map_evt = st.plotly_chart(
-                    fig_map, use_container_width=True,
-                    on_select="rerun", selection_mode="points",
-                    key="station_map",
-                )
-                if (_map_evt and hasattr(_map_evt, "selection") and
-                        _map_evt.selection.points):
-                    pt = _map_evt.selection.points[0]
-                    clat = pt.get("lat") or pt.get("y")
-                    clon = pt.get("lon") or pt.get("x")
-                    if clat and clon:
-                        import numpy as np
-                        dists = ((map_data["lat"] - clat)**2 +
-                                 (map_data["lon"] - clon)**2)
-                        nearest = map_data.iloc[dists.argmin()]
-                        s_info = {
-                            "id":    int(nearest["station_id"]),
-                            "name":  nearest["name"],
-                            "label": f"{nearest['name']}  [{nearest['state']}]",
-                            "lat":   float(nearest["lat"]),
-                            "lon":   float(nearest["lon"]),
-                            "state": nearest["state"],
-                        }
-                        set_station(s_info)
-                        st.session_state["climate_source"] = "silo"
-                        st.session_state["climate_label"]  = nearest["name"]
-                        _save_session()
-                        st.rerun()
-
-                st.caption("Green >=90% observed  Amber 50-89%  Red <50%  Gold = selected")
-
-            with st.expander("Browse stations table"):
-                if rel_df is not None:
-                    import pandas as _pd
-                    disp = rel_df.reset_index()[
-                        ["station_id","name","state","lat","lon",
-                         "pct_observed","first_date","last_date"]
-                    ].sort_values("pct_observed", ascending=False)
-                    sel_tbl = st.dataframe(
-                        disp, use_container_width=True, height=260,
-                        on_select="rerun", selection_mode="single-row", hide_index=True,
-                    )
-                    if sel_tbl and sel_tbl.selection.rows:
-                        row = disp.iloc[sel_tbl.selection.rows[0]]
-                        s_info = {
-                            "id":    int(row["station_id"]),
-                            "name":  row["name"],
-                            "label": f"{row['name']}  [{row['state']}]",
-                            "lat":   float(row["lat"]),
-                            "lon":   float(row["lon"]),
-                            "state": row["state"],
-                        }
-                        set_station(s_info)
-                        st.session_state["climate_source"] = "silo"
-                        st.session_state["climate_label"]  = row["name"]
-                        _save_session()
-                        st.rerun()
+        _station_map()
 
     else:
-        st.info("Search for a station above, or pick one from the map.")
+        st.info("Search for a station above, or pick one from the map or the table.")
+        _station_map()
+        _station_table()
         st.stop()
 
     clim_source = "silo"

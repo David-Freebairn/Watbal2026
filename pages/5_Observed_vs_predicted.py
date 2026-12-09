@@ -22,7 +22,9 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-st.set_page_config(page_title="Observed vs predicted", page_icon="⚖️", layout="wide")
+from pathlib import Path as _P
+_ICON = str(_P(__file__).resolve().parent.parent / "assets" / "watbal_icon.png")
+st.set_page_config(page_title="Observed vs predicted", page_icon=_ICON, layout="wide")
 
 from core.styles import apply_styles
 from core.compare import (
