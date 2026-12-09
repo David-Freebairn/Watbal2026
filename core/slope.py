@@ -7,18 +7,42 @@ Slope and slope length come from the soil file but can be edited in the app.
 They enter the model only through the USLE LS factor, which scales erosion
 (sediment, t/ha); runoff and the water balance are unaffected.
 
-The edit boxes follow the selected soil file until the user changes them:
-picking a different soil reloads that file's values. The edited values are
-shared between Setup scenarios and Daily diagnostics.
+Each soil shows its file values until the user edits them. An edit is
+remembered for that soil (by file name) in results/slope_edits.json, so it
+survives page changes, browser reloads and app restarts, and is shared by
+Setup scenarios and Daily diagnostics. "Use file values" forgets the edit.
+
+The stored edits, not Streamlit's widget memory, are the source of truth:
+the widgets are re-seeded from them on every run, so nothing depends on how
+a given Streamlit version keeps widget state across pages.
 """
 import copy
+import json
 from pathlib import Path
 
 import streamlit as st
 
-_VAL_KEY = "_slope_pct_val"     # stored values (survive page changes)
-_LEN_KEY = "_slope_len_val"
-_SRC_KEY = "_slope_src"         # soil file the stored values came from
+_EDITS_FILE = Path(__file__).resolve().parent.parent / "results" / "slope_edits.json"
+_EDITS_KEY  = "_slope_edits"    # session copy of the edits {soil file name: [S, L]}
+
+
+def _edits() -> dict:
+    if _EDITS_KEY not in st.session_state:
+        try:
+            d = json.loads(_EDITS_FILE.read_text())
+            d = {k: [float(v[0]), float(v[1])] for k, v in d.items()}
+        except Exception:
+            d = {}
+        st.session_state[_EDITS_KEY] = d
+    return st.session_state[_EDITS_KEY]
+
+
+def _save_edits():
+    try:
+        _EDITS_FILE.parent.mkdir(exist_ok=True)
+        _EDITS_FILE.write_text(json.dumps(_edits(), indent=2))
+    except Exception:
+        pass   # read-only deploy: edits still kept for this session
 
 
 def _load_profile(path: Path):
@@ -53,6 +77,17 @@ def file_slope(path) -> tuple[float, float]:
     return _file_vals(path)[:2]
 
 
+def current_slope(path) -> tuple[float, float]:
+    """(S, L) to use for this soil: the user's edit if any, else the file."""
+    f_s, f_l, _ = _file_vals(path)
+    e = _edits().get(Path(path).name)
+    return (e[0], e[1]) if e else (f_s, f_l)
+
+
+def is_edited(path) -> bool:
+    return Path(path).name in _edits()
+
+
 def ls_factor(slope_pct, slope_len, rill_ratio=1.0) -> float:
     """USLE LS factor exactly as the model computes it."""
     from core.waterbalance import calc_ls_factor
@@ -72,35 +107,33 @@ def apply_slope(profile, slope_pct: float, slope_len: float):
     return p
 
 
-def slope_inputs(soil_path, key: str, follow: bool = True) -> tuple[float, float]:
+def slope_inputs(soil_path, key: str) -> tuple[float, float]:
     """
     Draw the slope and slope-length inputs for one soil file and return
-    (slope %, slope length m).
-
-    follow=True: values reload from the file whenever soil_path changes
-    (follow-until-customised; a new soil is a new paddock).
+    (slope %, slope length m) to use for it.
     """
     f_slope, f_len, rill = _file_vals(soil_path)
-    src = str(soil_path)
+    name = Path(soil_path).name
+    cur_s, cur_l = current_slope(soil_path)
     wk_s, wk_l = f"{key}_slope", f"{key}_len"
 
-    if follow and st.session_state.get(_SRC_KEY) != src:
-        st.session_state[_VAL_KEY] = f_slope
-        st.session_state[_LEN_KEY] = f_len
-        st.session_state[_SRC_KEY] = src
-        st.session_state.pop(wk_s, None)
-        st.session_state.pop(wk_l, None)
+    # Re-seed widgets from the stored values on every run.
+    st.session_state[wk_s] = float(cur_s)
+    st.session_state[wk_l] = float(cur_l)
 
-    # Seed the widgets from the stored values (widget state is dropped
-    # when the user visits another page).
-    if wk_s not in st.session_state:
-        st.session_state[wk_s] = float(st.session_state.get(_VAL_KEY, f_slope))
-    if wk_l not in st.session_state:
-        st.session_state[wk_l] = float(st.session_state.get(_LEN_KEY, f_len))
+    def _changed():
+        s_, l_ = st.session_state.get(wk_s), st.session_state.get(wk_l)
+        if s_ is None or l_ is None:
+            return
+        if abs(s_ - f_slope) < 1e-9 and abs(l_ - f_len) < 1e-9:
+            _edits().pop(name, None)
+        else:
+            _edits()[name] = [float(s_), float(l_)]
+        _save_edits()
 
     def _reset():
-        st.session_state[wk_s] = f_slope
-        st.session_state[wk_l] = f_len
+        _edits().pop(name, None)
+        _save_edits()
 
     st.markdown("**Slope (S) and slope length (L)** "
                 "<span style='color:#888;font-size:0.85rem;'>"
@@ -109,13 +142,13 @@ def slope_inputs(soil_path, key: str, follow: bool = True) -> tuple[float, float
     with c1:
         slope = st.number_input(
             "Slope, S (%)", min_value=0.0, max_value=100.0, step=0.5,
-            format="%.1f", key=wk_s,
+            format="%.1f", key=wk_s, on_change=_changed,
             help="Field slope. Enters the USLE LS factor, which scales erosion.",
         )
     with c2:
         length = st.number_input(
             "Slope length, L (m)", min_value=1.0, max_value=2000.0, step=5.0,
-            format="%.0f", key=wk_l,
+            format="%.0f", key=wk_l, on_change=_changed,
             help="Slope length. Enters the USLE LS factor, which scales erosion.",
         )
     edited = abs(slope - f_slope) > 1e-9 or abs(length - f_len) > 1e-9
@@ -132,8 +165,6 @@ def slope_inputs(soil_path, key: str, follow: bool = True) -> tuple[float, float
             unsafe_allow_html=True,
         )
 
-    st.session_state[_VAL_KEY] = slope
-    st.session_state[_LEN_KEY] = length
     if edited:
         f_ls = ls_factor(f_slope, f_len, rill)
         n1, n2 = st.columns([4, 1], vertical_alignment="center")
