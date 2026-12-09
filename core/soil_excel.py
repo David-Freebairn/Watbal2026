@@ -34,6 +34,7 @@ Optional rows (matched by label, any position; leave out for the defaults):
   Sediment winter fraction,         0-1  (default 1 = no season effect)
   Cover effect winter fraction,     0-1  (default 1)
   Storm season peak DOY,            day of year (default 15)
+  Suspended sediment concentration A, g/L in TSS = A*exp(-0.038*cover%)  (default: none, no suspended sediment)
   CN reference wetness,             0-1 (default 0.25; with AMC howleaky the CN row is the bare-soil CN
                                     at this wetness and is converted to the internal CN2; ignored for capped)
 
@@ -194,7 +195,8 @@ def read_soil_excel(path: str | Path) -> SoilProfile:
     for kws, attr, cast in [(('sediment', 'cover', 'coef'), 'sed_cover_coef', float),
                             (('sediment', 'winter'), 'sed_winter_frac', float),
                             (('cover effect', 'winter'), 'cover_winter_frac', float),
-                            (('storm', 'peak'), 'storm_peak_doy', int)]:
+                            (('storm', 'peak'), 'storm_peak_doy', int),
+                            (('suspended', 'conc'), 'susp_sed_conc_a', float)]:
         row = _get_row(df, *kws)
         if row is not None:
             vs = _row_values(row, 1)
