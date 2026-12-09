@@ -65,7 +65,7 @@ PERFECT uses a piecewise quadratic sediment concentration curve. Event analysis 
 The exponential form is consistent with RUSLE’s surface-cover subfactor. The cover coefficient 0.060 is shared across all three sites (December refit).
 
 **Suspended sediment**\
-Modelled as `A · exp(−0.038 · cover%) · Q/100`, with a site-specific bare-soil concentration A (Greenmount 12.5, Greenwood 10.8, Wallumbilla 14.9 g/L). Currently in the analysis scripts only; not yet in the engine.
+Modelled as `A · exp(−0.038 · cover%) · Q/100` for runoff > 1 mm, with a bare-soil concentration A set in the soil file (`<SuspSedConc_A>`; site fits Greenmount 12.5, Greenwood 10.8, Wallumbilla 14.9 g/L; generic 12.4). Computed in the engine and given in the daily output as `susp_sed` (t/ha).
 
 **K fitted per site**\
 The USLE erodibility K is fitted to observed soil movement P:O = 1 at each site: Greenmount 0.60, Greenwood 0.46, Wallumbilla 0.48 (December 2026 refit values).
@@ -94,7 +94,7 @@ Several faults in the original port were found and fixed during calibration:
 | Greenwood | 83 → 82.6 | 4 → 0 | 4 → 8.33 | unchanged | 25 → 34 |
 | Wallumbilla | 83 → 80.5 | 4 → 0 | 4 → 6.08 | refitted | 30 → 34 |
 
-All CN values are entered for tilled conditions; zero-till applies a −14.8 reduction. The December 2026 refit on realigned event data nudged Cona at Greenwood from 8.33 to 6.41 and made small CN adjustments at all sites.
+All CN values are entered for tilled conditions; zero till uses its own soil file with CN about 7 units higher. The CN reduction at full cover is 14.8 at all sites. The December 2026 refit on realigned event data nudged Cona at Greenwood from 8.33 to 6.41 and made small CN adjustments at all sites.
 
 ### Pooled model performance (all sites, all years)
 
@@ -109,11 +109,16 @@ All CN values are entered for tilled conditions; zero-till applies a −14.8 red
 
 The jump from v1.0 to v1.1 data reflects the event-sheet realignment (align\_to\_climate.py) rather than any model change.
 
+## Generic soils for new users
+
+Six generic southern Queensland clay soil files (`Soils/Generic_SQ_clay_*.soil`) are for users with no runoff or erosion data. The soil water limits are measured profiles (black earth, grey clay, brown sodosol). All other parameters are shared values from one fit to the three catchments: CN 80 tilled / 87 zero till, K 0.5, Cona 7, U 0, CN reduction 14.8, sediment cover coefficient 0.060 and suspended concentration A 12.4 g/L. Management enters only through the vege file.
+
+Against site-fitted values, the generic set keeps pooled runoff, soil movement and suspended load P:O at 1.00–1.02, with 3-day runoff NSE 0.74 against 0.76. Site runoff P:O ranges from 0.81 to 1.28, and treatment differences within a site are kept. The derivation, the costs and when to depart from the generic values are in `Soils/generic_soils.md`.
+
 ## Open issues
 
 - **In-crop evaporation too high.** Greenwood under-predicts profile PAW mid-season. Soil evaporation under a closed canopy is likely overestimated; the Ritchie U/Cona framework does not reduce stage-1 rate with cover.
 - **Greenwood yield and PAW under-prediction.** The grey clay site consistently ends seasons drier and with lower yield than observed. May be linked to the evaporation issue above, or to the kl removal reducing simulated root access in deep clay.
-- **Suspended sediment not in engine.** The concentration formula and suspended/bedload split are documented but not yet implemented in the Python code.
 - **Soil library files not updated.** Default U and layer settings in the bundled soil files still reflect the old PERFECT values; users who load a library profile will get wrong parameters.
 - **Rainfall intensity term not tested.** Event sheets record I30 (or peak rate), which PERFECT uses in the sediment concentration equation. This term has not been tested in Watbal2026 — all current calibration used event-mean rate.
 - **Greenmount December 1978 refit needed.** One event in December 1978 appears to have a date-alignment problem that survived the automated realignment; it should be manually checked and the site refit if the correction changes the event.
