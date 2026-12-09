@@ -173,6 +173,16 @@ Watbal2026 applies a water balance model to quantitatively describe hydrologic a
 Parameters describing soil water, infiltration, deep drainage and erosion are based on experience from instrumented catchment studies over the last 40 years (Thomas et al. 2007).
 This approach builds on previous models: PERFECT (Littleboy et al., 1992); APSIM (McCown et al., 1996) and HowLeaky (Freebairn et al., 2002).
 
+**What has changed from PERFECT and HowLeaky?**
+Watbal2026 keeps the daily soil water balance structure of PERFECT and HowLeaky, but simplifies it wherever data does not support a parameter. A change was kept if it removed a parameter without noticeably worsening the fit to measured runoff, soil water, erosion, suspended sediment loss or wheat yield. The model was calibrated against data from fourteen contour-bay catchments at Greenmount, Greenwood and Wallumbilla (529 daily catchment-events from 188 storm events over 17, 7 and 17 years).
+
+- **Runoff:** a curve number (CN) is entered as a familiar bare-soil value. The moisture adjustment is applied with runoff responsive to profile water content. Total cover reduces CN. An adjustment in CN for zero-till (+5) is described by its own soil file.
+- **Soil cracking:** removed as a function as it was not functional in explaining soil water dynamics.
+- **Soil evaporation:** stage 1 evaporation (U) is set to zero and stage 2 (Cona) is sufficient. Top layer depth intervals (0–10 and 10–30 cm) match standard soil sampling depths, and differing configurations had minor influence on evaporation.
+- **Crop water use:** transpiration is driven by green cover only. The root extraction factor (kl) is removed, and water stress begins once plant-available water falls below 75% of capacity. Yield is derived from transpiration (T) × water use efficiency (WUE) × harvest index (HI).
+- **Erosion:** soil movement and sediment loss use an exponential relationship between cover and a soil constant, soil erodibility (K) and a slope–slope length term (LS).
+- **Water balance:** closes every day, removing previous errors.
+
 **Getting started**
 
 - **Step 1.** Select a climate station either from a local file (.p51 format) or from SILO. A default site will be available but other sites are available from a drop-down.
