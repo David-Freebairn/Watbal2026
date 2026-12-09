@@ -19,12 +19,9 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Daily diagnostics", page_icon="📈", layout="wide")
-st.markdown("""<style>
-h1,h2,h3{white-space:nowrap!important;}
-.block-container{padding-top:1rem;}
-</style>""", unsafe_allow_html=True)
 
 from core.styles import apply_styles, load_station
+from core.slope import slope_inputs, apply_slope
 from core.silo import ensure_climate_cached, SiloUnavailableError, slice_climate
 apply_styles()
 
@@ -119,10 +116,13 @@ with c2:
                                format_func=lambda f: f.stem)
     if vege_choice: st.session_state["_last_vege_path"] = str(vege_choice)
 
+slope_pct, slope_len = slope_inputs(soil_choice, key="dc")
+
 run_btn = st.button("▶  Run", type="primary", use_container_width=True)
 
 # Cache key — only re-run when inputs change
-_run_key = f"{clim_source}|{clim_label}|{yr_start}|{yr_end}|{soil_choice}|{vege_choice}"
+_run_key = (f"{clim_source}|{clim_label}|{yr_start}|{yr_end}|{soil_choice}|{vege_choice}"
+            f"|{slope_pct}|{slope_len}")
 _have_cache = (st.session_state.get("_dc_key") == _run_key and
                st.session_state.get("_dc_df") is not None)
 
@@ -158,6 +158,7 @@ if run_btn or not _have_cache:
             else:
                 from core.soil import read_prm
                 profile = read_prm(soil_choice)
+            profile = apply_slope(profile, slope_pct, slope_len)
 
             # Vege
             ext = vege_choice.suffix.lower()

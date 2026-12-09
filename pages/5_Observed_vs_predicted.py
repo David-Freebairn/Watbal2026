@@ -23,10 +23,6 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Observed vs predicted", page_icon="⚖️", layout="wide")
-st.markdown("""<style>
-h1,h2,h3{white-space:nowrap!important;}
-.block-container{padding-top:1rem;}
-</style>""", unsafe_allow_html=True)
 
 from core.styles import apply_styles
 from core.compare import (

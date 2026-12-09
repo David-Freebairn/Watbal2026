@@ -12,12 +12,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "core"))
 import streamlit as st
 st.set_page_config(page_title="Run summaries", page_icon="📋", layout="wide")
 
-st.markdown("""
-<style>
-h1,h2,h3{white-space:nowrap!important;overflow:visible!important;}
-.block-container{padding-top:1rem;}
-</style>
-""", unsafe_allow_html=True)
 
 import pandas as pd
 
@@ -30,8 +24,9 @@ RESULTS_DIR.mkdir(exist_ok=True)
 
 MULTI_FILE  = RESULTS_DIR / "multi_scenario_results.json"
 
-st.title("📁 Results browser")
-st.caption("View, compare, and download all saved simulation outputs.")
+st.title("📋 Run summaries")
+st.caption("Browse, compare and download saved simulation results. "
+           "Multi-scenario runs are added here automatically.")
 
 # ── Multi-scenario summary table ──────────────────────────────────────────────
 st.subheader("📊 Multi-scenario summary")
@@ -114,11 +109,14 @@ if MULTI_FILE.exists():
             st.caption(f"{len(df_res)} scenario(s)  ·  "
                        f"Saved at `{MULTI_FILE}`")
         else:
-            st.info("No multi-scenario results saved yet.")
+            st.info("No multi-scenario results saved yet. On **Setup scenarios**, "
+                    "choose **Multiple** mode and run some scenarios.")
     except Exception as e:
         st.error(f"Could not load results: {e}")
 else:
-    st.info("No multi-scenario results file found. Run some scenarios in the Multi-scenario page.")
+    st.info("No saved multi-scenario results yet. On **Setup scenarios**, choose "
+            "**Multiple** mode and run one or more soil × vegetation combinations.")
+    st.page_link("pages/1_Setup_scenarios.py", label="→ Setup scenarios", icon="⚙️")
 
 # ── Individual run files ──────────────────────────────────────────────────────
 st.divider()

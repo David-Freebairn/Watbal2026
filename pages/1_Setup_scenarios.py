@@ -7,6 +7,8 @@ Step 2 — Select scenarios (single or multiple) + Run simulation
 
 import sys, json
 from datetime import datetime
+from zoneinfo import ZoneInfo
+_TZ = ZoneInfo("Australia/Brisbane")   # run timestamps shown in local (QLD) time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "core"))
@@ -14,12 +16,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "core"))
 import streamlit as st
 st.set_page_config(page_title="Setup scenarios", page_icon="⚙️", layout="wide")
 
-st.markdown("""
-<style>
-h1,h2,h3{white-space:nowrap!important;overflow:visible!important;}
-.block-container{padding-top:1rem;}
-</style>
-""", unsafe_allow_html=True)
 
 import pandas as pd
 import numpy as np
@@ -28,6 +24,7 @@ from core.styles import apply_styles, load_station, set_station
 from core.silo import (ensure_climate_cached, SiloUnavailableError,
                        slice_climate, search_stations, clear_stale_cache)
 from core.reliability import reliability_color, reliability_label, _load as _load_rel
+from core.slope import slope_inputs, file_slope, apply_slope, ls_factor, profile_ls, _file_vals
 
 apply_styles()
 clear_stale_cache(max_age_days=7)
@@ -146,15 +143,11 @@ def _save_results(results: list):
 _load_session()
 
 # ── Page header ───────────────────────────────────────────────────────────────
-hcol1, hcol2 = st.columns([9, 1])
+hcol1, hcol2 = st.columns([9, 1], vertical_alignment="center")
 with hcol1:
-    st.markdown("## 💧 Waterbal2026")
-    st.markdown(
-        "<p style='color:#666;font-size:0.95rem;margin-top:-10px;'>"
-        "PERFECT/HowLeaky soil water balance — compare locations, soils and land management"
-        "</p>",
-        unsafe_allow_html=True
-    )
+    st.title("💧 Waterbal2026")
+    st.caption("PERFECT/HowLeaky soil water balance — compare locations, "
+               "soils and land management")
 with hcol2:
     if st.button("ℹ️ Info", use_container_width=True):
         st.session_state["_show_info"] = not st.session_state.get("_show_info", False)
@@ -162,7 +155,7 @@ with hcol2:
 if st.session_state.get("_show_info"):
     st.markdown("""
 ---
-### 💧 WATBAL2026
+#### 💧 WATBAL2026
 
 **Why?**
 Watbal2026 is a reenactment of previous water balance models using Claude to build Python script to explore the logistics of building a stand-alone model that captures the more important functions of previous developments.
@@ -209,7 +202,7 @@ st.divider()
 # ══════════════════════════════════════════════════════════════════════════════
 # STEP 1: Climate selection
 # ══════════════════════════════════════════════════════════════════════════════
-st.markdown("### Step 1:  Select climate")
+st.subheader("Step 1: Select climate")
 
 mode = st.session_state.get("_home_mode")
 
@@ -605,7 +598,7 @@ st.divider()
 # ══════════════════════════════════════════════════════════════════════════════
 # STEP 2: Scenarios
 # ══════════════════════════════════════════════════════════════════════════════
-st.markdown("### Step 2:  Select scenarios")
+st.subheader("Step 2: Select scenarios")
 with st.container(border=True):
 
     if not soil_files:
@@ -694,52 +687,26 @@ with st.container(border=True):
             key="group_name",
         )
 
+
+    # ── Slope and slope length (erosion LS factor) ──────────────────────────
+    slope_override = None          # None → use each soil file's own values
+    if not multiple:
+        if soil_sel:
+            slope_override = slope_inputs(soil_sel[0], key="setup")
+    else:
+        _ov = st.checkbox("Use one slope (S) and slope length (L) for all soils",
+                          key="slope_override_all")
+        if _ov and soil_sel:
+            slope_override = slope_inputs(soil_sel[0], key="setup_multi")
+        elif soil_sel:
+            def _fs(f):
+                s_, l_, r_ = _file_vals(f)
+                return f"{f.stem} {s_:g}% × {l_:g} m (LS {ls_factor(s_, l_, r_):.2f})"
+            st.caption("S and L from soil files:  " + "  ·  ".join(_fs(f) for f in soil_sel))
+
 # ══════════════════════════════════════════════════════════════════════════════
-# RUN BUTTON
+# HELPERS
 # ══════════════════════════════════════════════════════════════════════════════
-if not soil_sel or not vege_sel:
-    st.warning("Select at least one soil and one vegetation file to run.")
-    st.stop()
-
-run_label = f"▶  Run {n_combos} simulation(s)" if multiple else "▶  Run simulation"
-run_btn = st.button(run_label, type="primary", width="stretch")
-
-if not run_btn:
-    st.stop()
-
-# Date stamp for filenames
-_sim_date = datetime.now().strftime("%Y%m%d")
-
-# ── Load climate ──────────────────────────────────────────────────────────────
-station = load_station()
-with st.spinner("Loading climate data…"):
-    try:
-        if clim_source == "silo":
-            df_full = ensure_climate_cached(
-                station["id"], lat=station["lat"], lon=station["lon"],
-                session_state=st.session_state,
-            )
-            met_df     = slice_climate(df_full, f"{yr_start}0101", f"{yr_end}1231")
-        else:
-            from core.read_p51 import read_p51
-            p51_path  = st.session_state.get("climate_p51_path")
-            _, met_df = read_p51(Path(p51_path))
-            met_df    = met_df[f"{yr_start}0101":f"{yr_end}1231"]
-    except SiloUnavailableError as e:
-        st.error(f"SILO unavailable: {e}")
-        st.info("Try selecting a local P51 file instead.")
-        st.stop()
-    except Exception as e:
-        st.error(f"Climate load failed: {e}")
-        st.stop()
-
-if len(met_df) == 0:
-    st.error(f"No climate data in range {yr_start}–{yr_end}. Check the file covers this period.")
-    st.stop()
-
-nyears = met_df.index.year.nunique()
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
 def _load_profile(soil_path):
     ext = soil_path.suffix.lower()
     if ext in (".soil", ".xml"):
@@ -791,18 +758,12 @@ def _store_daily(df_out, soil_name, vege_name, safe):
     return daily
 
 
-def _monthly_chart(mon, ann, clim_label, soil_name, vege_name, yr_start, yr_end, key_suffix=""):
+def _monthly_chart(mon, ann, clim_label, soil_name, vege_name, yr_start, yr_end,
+                   sim_date, slope_txt="", run_time="", key_suffix=""):
+    """Monthly water balance chart. Everything that identifies the run
+    (climate, soil, vegetation, slope, run time) is drawn inside the figure,
+    so the PNG export carries it too."""
     import plotly.graph_objects as go
-
-    st.markdown(
-        f"<div style='background:#f0f0f0;padding:8px 16px;border-radius:6px;"
-        f"font-size:1.1rem;font-weight:600;margin-bottom:4px;white-space:nowrap;'>"
-        f"Climate: &nbsp;{clim_label} &nbsp;&nbsp;&nbsp;&nbsp;"
-        f"Soil type: &nbsp;{soil_name} &nbsp;&nbsp;&nbsp;&nbsp;"
-        f"Vegetation: &nbsp;{vege_name}"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
 
     MO = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
     fig = go.Figure()
@@ -832,24 +793,30 @@ def _monthly_chart(mon, ann, clim_label, soil_name, vege_name, yr_start, yr_end,
     ))
     if "sediment" in mon.columns:
         fig.add_trace(go.Scatter(
-            x=MO, y=mon["sediment"].round(2).tolist(), name="Erosion (t/ha)",
+            x=MO, y=mon["sediment"].round(3).tolist(), name="Erosion (t/ha)",
             line=dict(color="#333", width=2, dash="dash"),
             mode="lines+markers", marker=dict(size=5, symbol="diamond"),
             yaxis="y2",
         ))
     rm = float(ann["rain"].mean())
+    _ident = (f"Climate: {clim_label}   ·   Soil: {soil_name}   ·   "
+              f"Vegetation: {vege_name}"
+              + (f"   ·   Slope: {slope_txt}" if slope_txt else ""))
+    _summary = (f"Water balance summary  {yr_start}–{yr_end}  ·  "
+                f"Rain {rm:.0f} mm  Runoff {ann['runoff'].mean():.0f} mm  "
+                f"Evap {ann['soil_evap'].mean():.0f} mm  "
+                f"Transp {ann['transp'].mean():.0f} mm  "
+                f"Drain {ann['drainage'].mean():.0f} mm")
+    if "sediment" in ann.columns:
+        _summary += f"  Erosion {ann['sediment'].mean():.2f} t/ha"
     fig.update_layout(
         title=dict(
-            text=(f"Water balance summary  {yr_start}-{yr_end}  ·  "
-                  f"Rain {rm:.0f}mm  "
-                  f"Runoff {ann['runoff'].mean():.0f}mm  "
-                  f"Evap {ann['soil_evap'].mean():.0f}mm  "
-                  f"Transp {ann['transp'].mean():.0f}mm  "
-                  f"Drain {ann['drainage'].mean():.0f}mm"),
-            x=0.5, xanchor="center", font=dict(size=13),
+            text=(f"<b>{_ident}</b><br>"
+                  f"<span style='font-size:12px;color:#444'>{_summary}</span>"),
+            x=0.5, xanchor="center", font=dict(size=14),
         ),
-        height=430, margin=dict(l=55, r=60, t=55, b=90),
-        legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.22,
+        height=450, margin=dict(l=55, r=60, t=80, b=80),
+        legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.14,
                     font=dict(size=11)),
         plot_bgcolor="white", paper_bgcolor="white",
         hovermode="x unified", bargap=0.25,
@@ -859,6 +826,12 @@ def _monthly_chart(mon, ann, clim_label, soil_name, vege_name, yr_start, yr_end,
                     rangemode="tozero", showgrid=False, tickfont=dict(size=11)),
         xaxis=dict(showgrid=False, tickfont=dict(size=12)),
     )
+    if run_time:
+        fig.add_annotation(
+            text=f"Watbal2026 · run {run_time}", xref="paper", yref="paper",
+            x=1.0, y=-0.22, xanchor="right", yanchor="top", showarrow=False,
+            font=dict(size=10, color="#777"),
+        )
 
     # Export button
     _fig_key = f"monthly_fig{key_suffix}"
@@ -867,10 +840,10 @@ def _monthly_chart(mon, ann, clim_label, soil_name, vege_name, yr_start, yr_end,
         st.plotly_chart(fig, width="stretch", key=_fig_key)
     with ec2:
         try:
-            _png = fig.to_image(format="png", width=1200, height=430)
-            _safe = f"{clim_label}_{soil_name}_{vege_name}_{yr_start}_{yr_end}_{_sim_date}".replace(" ","_")[:80]
+            _png = fig.to_image(format="png", width=1300, height=500, scale=2)
+            _safe = f"{clim_label}_{soil_name}_{vege_name}_{yr_start}_{yr_end}_{sim_date}".replace(" ","_")[:80]
             st.download_button("⬇ PNG", _png, f"{_safe}_monthly.png",
-                               "image/png", use_container_width=True,
+                               "image/png", width="stretch", on_click="ignore",
                                key=f"dl_png{key_suffix}")
         except Exception:
             pass  # kaleido not installed
@@ -932,67 +905,223 @@ def _ann_table(ann, vege_path=None, key_suffix=""):
     )
     return df_tbl
 
-# ══════════════════════════════════════════════════════════════════════════════
-# SINGLE SIMULATION
-# ══════════════════════════════════════════════════════════════════════════════
-if not multiple:
-    soil_path = soil_sel[0]
-    vege_path = vege_sel[0]
+def _slope_txt(profile):
+    return (f"{profile.slope_pct:g}% × {profile.slope_length:g} m "
+            f"(LS {profile_ls(profile):.2f})")
 
-    with st.spinner("Running simulation…"):
-        try:
-            profile   = _load_profile(soil_path)
-            get_state = _load_vege(vege_path)
-            ann, mon, err, df_out = _run_one(met_df, profile, get_state, nyears)
-        except Exception as e:
-            import traceback
-            st.error(f"Simulation failed: {e}")
-            st.code(traceback.format_exc(), language="text")
-            st.stop()
 
-    st.success(f"✅ Done — {nyears} years  |  Balance error = {err:+.4f} mm/yr")
-
-    _monthly_chart(mon, ann, clim_label, profile.name,
-                   vege_path.stem, yr_start, yr_end)
-
-    st.subheader("Annual water balance summary")
-    df_ann_tbl = _ann_table(ann)
-
-    # Save files and downloads
-    safe = (f"{clim_label}_{profile.name}_{vege_path.stem}"
-            f"_{yr_start}_{yr_end}_{_sim_date}").replace(" ","_")[:80]
+def _annual_out(ann, df_out):
     ann_out = ann[["rain","runoff","drainage","soil_evap","transp","et"]].copy()
-    ann_out.columns = ["rain_mm","runoff_mm","drainage_mm","soil_evap_mm","transp_mm","et_mm"]
+    ann_out.columns = ["rain_mm","runoff_mm","drainage_mm",
+                       "soil_evap_mm","transp_mm","et_mm"]
     if "sediment" in ann.columns:
         ann_out["erosion_t_ha"] = ann["sediment"].values
     yd = df_out.attrs.get("annual_yield", {})
     if yd:
         ann_out["yield_t_ha"] = ann_out.index.map(lambda y: round(yd.get(y, 0.0), 3))
-    ann_out.to_csv(RESULTS_DIR / f"{safe}_annual.csv")
-    daily_out = _store_daily(df_out, profile.name, vege_path.stem, safe)
+    return ann_out
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# RUN BUTTON
+# ══════════════════════════════════════════════════════════════════════════════
+_inputs_key = (clim_source, clim_label, yr_start, yr_end, multiple,
+               tuple(map(str, soil_sel)), tuple(map(str, vege_sel)),
+               slope_override)
+
+if not soil_sel or not vege_sel:
+    st.warning("Select at least one soil and one vegetation file to run.")
+    st.stop()
+
+run_label = f"▶  Run {n_combos} simulation(s)" if multiple else "▶  Run simulation"
+run_btn = st.button(run_label, type="primary", width="stretch")
+
+if run_btn:
+    # Date stamp for filenames
+    _now = datetime.now(_TZ)
+    _sim_date = _now.strftime("%Y%m%d")
+    _run_time = _now.strftime("%d %b %Y %H:%M %Z")
+
+    # ── Load climate ──────────────────────────────────────────────────────────
+    station = load_station()
+    with st.spinner("Loading climate data…"):
+        try:
+            if clim_source == "silo":
+                df_full = ensure_climate_cached(
+                    station["id"], lat=station["lat"], lon=station["lon"],
+                    session_state=st.session_state,
+                )
+                met_df     = slice_climate(df_full, f"{yr_start}0101", f"{yr_end}1231")
+            else:
+                from core.read_p51 import read_p51
+                p51_path  = st.session_state.get("climate_p51_path")
+                _, met_df = read_p51(Path(p51_path))
+                met_df    = met_df[f"{yr_start}0101":f"{yr_end}1231"]
+        except SiloUnavailableError as e:
+            st.error(f"SILO unavailable: {e}")
+            st.info("Try selecting a local P51 file instead.")
+            st.stop()
+        except Exception as e:
+            st.error(f"Climate load failed: {e}")
+            st.stop()
+
+    if len(met_df) == 0:
+        st.error(f"No climate data in range {yr_start}–{yr_end}. Check the file covers this period.")
+        st.stop()
+
+    nyears = met_df.index.year.nunique()
+    res = {"inputs": _inputs_key, "multiple": multiple, "clim_label": clim_label,
+           "yr_start": yr_start, "yr_end": yr_end, "nyears": nyears,
+           "sim_date": _sim_date, "run_time": _run_time}
+
+    if not multiple:
+        soil_path, vege_path = soil_sel[0], vege_sel[0]
+        with st.spinner("Running simulation…"):
+            try:
+                profile = _load_profile(soil_path)
+                if slope_override:
+                    profile = apply_slope(profile, *slope_override)
+                get_state = _load_vege(vege_path)
+                ann, mon, err, df_out = _run_one(met_df, profile, get_state, nyears)
+            except Exception as e:
+                import traceback
+                st.error(f"Simulation failed: {e}")
+                st.code(traceback.format_exc(), language="text")
+                st.stop()
+        safe = (f"{clim_label}_{profile.name}_{vege_path.stem}"
+                f"_{yr_start}_{yr_end}_{_sim_date}").replace(" ","_")[:80]
+        ann_out = _annual_out(ann, df_out)
+        ann_out.to_csv(RESULTS_DIR / f"{safe}_annual.csv")
+        daily_out = _store_daily(df_out, profile.name, vege_path.stem, safe)
+        res.update(profile=profile, vege_path=vege_path, ann=ann, mon=mon,
+                   err=err, safe=safe, ann_out=ann_out, daily=daily_out)
+
+    else:
+        total    = len(soil_sel) * len(vege_sel)
+        prog     = st.progress(0, text="Running scenarios…")
+        done     = 0
+        new_rows = []
+        run_store = {}
+
+        for soil_path in soil_sel:
+            try:
+                profile = _load_profile(soil_path)
+                if slope_override:
+                    profile = apply_slope(profile, *slope_override)
+            except Exception as e:
+                import traceback
+                st.warning(f"Skipping soil {soil_path.stem}: {e}")
+                st.code(traceback.format_exc(), language="text")
+                done += len(vege_sel)
+                continue
+
+            for vege_path in vege_sel:
+                done += 1
+                prog.progress(
+                    done / total,
+                    text=f"Sim {done}/{total}: {soil_path.stem} × {vege_path.stem}",
+                )
+                try:
+                    get_state = _load_vege(vege_path)
+                    ann, mon, err, df_out = _run_one(met_df, profile, get_state, nyears)
+
+                    row = {
+                        "group"     : group_name,
+                        "climate"   : clim_label,
+                        "soil"      : profile.name,
+                        "vege"      : vege_path.stem,
+                        "start"     : yr_start,
+                        "end"       : yr_end,
+                        "nyears"    : nyears,
+                        "slope_pct" : profile.slope_pct,
+                        "slope_len_m": profile.slope_length,
+                        "rainfall"  : round(float(ann["rain"].mean()),    1),
+                        "irrigation": 0.0,
+                        "soil_evap" : round(float(ann["soil_evap"].mean()),1),
+                        "transp"    : round(float(ann["transp"].mean()),   1),
+                        "et"        : round(float(ann["et"].mean()),       1),
+                        "runoff"    : round(float(ann["runoff"].mean()),   1),
+                        "drainage"  : round(float(ann["drainage"].mean()), 1),
+                        "err_yr"    : round(err, 4),
+                        "sim_date"  : _sim_date,
+                    }
+                    if "sediment" in ann.columns:
+                        row["erosion_t_ha"] = round(float(ann["sediment"].mean()), 2)
+                    yd = df_out.attrs.get("annual_yield", {})
+                    if yd:
+                        row["yield_t_ha"] = round(sum(yd.values())/len(yd), 2)
+
+                    key = f"{profile.name}||{vege_path.stem}"
+                    run_store[key] = {"ann": ann, "mon": mon,
+                                      "soil": profile.name, "vege": vege_path.stem,
+                                      "slope_txt": _slope_txt(profile)}
+                    new_rows.append(row)
+
+                    safe = (f"{clim_label}_{profile.name}_{vege_path.stem}"
+                            f"_{yr_start}_{yr_end}_{_sim_date}").replace(" ","_")[:80]
+                    _annual_out(ann, df_out).to_csv(RESULTS_DIR / f"{safe}_annual.csv")
+                    _store_daily(df_out, profile.name, vege_path.stem, safe)
+
+                except Exception as e:
+                    st.warning(f"Sim {done} failed ({soil_path.stem} × {vege_path.stem}): {e}")
+
+        prog.empty()
+
+        saved = _load_saved()
+        saved.extend(new_rows)
+        _save_results(saved)
+        st.session_state["multi_run_store"] = run_store
+        res.update(rows=new_rows, run_store=run_store, group_name=group_name)
+
+    st.session_state["_setup_res"] = res
+
+# ══════════════════════════════════════════════════════════════════════════════
+# RESULTS  (kept in session so downloads / row clicks don't wipe them)
+# ══════════════════════════════════════════════════════════════════════════════
+res = st.session_state.get("_setup_res")
+if not res:
+    st.stop()
+
+if res["inputs"] != _inputs_key:
+    st.info("Inputs have changed since this run — press **Run** to update. "
+            "Showing the previous results below.")
+
+clim_label = res["clim_label"]
+yr_start, yr_end, nyears, _sim_date = (res["yr_start"], res["yr_end"],
+                                       res["nyears"], res["sim_date"])
+
+# ── Single ────────────────────────────────────────────────────────────────────
+if not res["multiple"]:
+    profile, vege_path = res["profile"], res["vege_path"]
+    ann, mon, err, safe = res["ann"], res["mon"], res["err"], res["safe"]
+    ann_out, daily_out = res["ann_out"], res["daily"]
+
+    _monthly_chart(mon, ann, clim_label, profile.name, vege_path.stem,
+                   yr_start, yr_end, _sim_date, slope_txt=_slope_txt(profile),
+                   run_time=res.get("run_time", ""))
+
+    st.subheader("Annual water balance summary")
+    df_ann_tbl = _ann_table(ann)
 
     st.divider()
     d1, d2, d3, d4 = st.columns(4)
     with d1:
-        st.download_button("⬇ Annual CSV",
-                           ann_out.to_csv().encode(),
+        st.download_button("⬇ Annual CSV", ann_out.to_csv().encode(),
                            f"{safe}_annual.csv", "text/csv",
-                           width="stretch")
+                           width="stretch", on_click="ignore")
     with d2:
-        st.download_button("⬇ Monthly CSV",
-                           mon.to_csv().encode(),
+        st.download_button("⬇ Monthly CSV", mon.to_csv().encode(),
                            f"{safe}_monthly.csv", "text/csv",
-                           width="stretch")
+                           width="stretch", on_click="ignore")
     with d3:
         st.download_button("⬇ Summary table CSV",
                            df_ann_tbl.to_csv(index=False).encode(),
                            f"{safe}_summary.csv", "text/csv",
-                           width="stretch")
+                           width="stretch", on_click="ignore")
     with d4:
-        st.download_button("⬇ Daily CSV",
-                           daily_out.round(4).to_csv().encode(),
+        st.download_button("⬇ Daily CSV", daily_out.round(4).to_csv().encode(),
                            f"{safe}_daily.csv", "text/csv",
-                           width="stretch")
+                           width="stretch", on_click="ignore")
     st.caption("Daily output is kept for the **Observed vs predicted** page.")
 
     if abs(err) < 0.001:
@@ -1027,6 +1156,7 @@ if not multiple:
                     {"Parameter":"U mm",     "Value": str(profile.u)},
                     {"Parameter":"K erod.",  "Value": str(profile.musle_k)},
                     {"Parameter":"Slope %",  "Value": str(profile.slope_pct)},
+                    {"Parameter":"Slope length m", "Value": str(profile.slope_length)},
                 ]
                 for i, l in enumerate(profile.layers):
                     rows_s.append({"Parameter":f"L{i+1} depth mm","Value":f"{l.depth_mm:.0f}"})
@@ -1037,7 +1167,6 @@ if not multiple:
             try:
                 from core.input_summaries import make_vege_summary
                 import tempfile, os
-                _vobj = None
                 if vege_path.suffix.lower() == ".vege":
                     from core.vege import read_vege
                     _vobj = read_vege(vege_path)
@@ -1052,97 +1181,21 @@ if not multiple:
             except Exception as _e:
                 st.info(f"Vegetation: {vege_path.stem}  ({_e})")
 
-# ══════════════════════════════════════════════════════════════════════════════
-# MULTIPLE SIMULATIONS
-# ══════════════════════════════════════════════════════════════════════════════
+# ── Multiple ──────────────────────────────────────────────────────────────────
 else:
-    total    = len(soil_sel) * len(vege_sel)
-    prog     = st.progress(0, text="Running scenarios…")
-    done     = 0
-    new_rows = []
-    run_store = {}
-
-    for soil_path in soil_sel:
-        try:
-            profile = _load_profile(soil_path)
-        except Exception as e:
-            import traceback
-            st.warning(f"Skipping soil {soil_path.stem}: {e}")
-            st.code(traceback.format_exc(), language="text")
-            done += len(vege_sel)
-            continue
-
-        for vege_path in vege_sel:
-            done += 1
-            prog.progress(
-                done / total,
-                text=f"Sim {done}/{total}: {soil_path.stem} × {vege_path.stem}",
-            )
-            try:
-                get_state = _load_vege(vege_path)
-                ann, mon, err, df_out = _run_one(met_df, profile, get_state, nyears)
-
-                row = {
-                    "group"     : group_name,
-                    "climate"   : clim_label,
-                    "soil"      : profile.name,
-                    "vege"      : vege_path.stem,
-                    "start"     : yr_start,
-                    "end"       : yr_end,
-                    "nyears"    : nyears,
-                    "rainfall"  : round(float(ann["rain"].mean()),    1),
-                    "irrigation": 0.0,
-                    "soil_evap" : round(float(ann["soil_evap"].mean()),1),
-                    "transp"    : round(float(ann["transp"].mean()),   1),
-                    "et"        : round(float(ann["et"].mean()),       1),
-                    "runoff"    : round(float(ann["runoff"].mean()),   1),
-                    "drainage"  : round(float(ann["drainage"].mean()), 1),
-                    "err_yr"    : round(err, 4),
-                    "sim_date"  : _sim_date,
-                }
-                if "sediment" in ann.columns:
-                    row["erosion_t_ha"] = round(float(ann["sediment"].mean()), 2)
-                yd = df_out.attrs.get("annual_yield", {})
-                if yd:
-                    row["yield_t_ha"] = round(sum(yd.values())/len(yd), 2)
-
-                key = f"{profile.name}||{vege_path.stem}"
-                run_store[key] = {"ann": ann, "mon": mon,
-                                  "soil": profile.name, "vege": vege_path.stem}
-                new_rows.append(row)
-
-                safe = (f"{clim_label}_{profile.name}_{vege_path.stem}"
-                        f"_{yr_start}_{yr_end}_{_sim_date}").replace(" ","_")[:80]
-                ann_out = ann[["rain","runoff","drainage","soil_evap","transp","et"]].copy()
-                ann_out.columns = ["rain_mm","runoff_mm","drainage_mm",
-                                   "soil_evap_mm","transp_mm","et_mm"]
-                if "sediment" in ann.columns:
-                    ann_out["erosion_t_ha"] = ann["sediment"].values
-                if yd:
-                    ann_out["yield_t_ha"] = ann_out.index.map(
-                        lambda y: round(yd.get(y, 0.0), 3))
-                ann_out.to_csv(RESULTS_DIR / f"{safe}_annual.csv")
-                _store_daily(df_out, profile.name, vege_path.stem, safe)
-
-            except Exception as e:
-                st.warning(f"Sim {done} failed ({soil_path.stem} × {vege_path.stem}): {e}")
-
-    prog.progress(1.0, text="All done!")
-
-    saved = _load_saved()
-    saved.extend(new_rows)
-    _save_results(saved)
-    st.session_state["multi_run_store"] = run_store
+    new_rows, run_store = res["rows"], res["run_store"]
+    group_name = res["group_name"]
 
     st.success(f"✅ {len(new_rows)} simulation(s) completed and saved. "
-               "Daily output is kept for the Observed vs predicted page.")
+               "Click a row to see its chart. Daily output is kept for the "
+               "Observed vs predicted page.")
 
     st.divider()
     st.subheader("📊 Simulation summary")
 
     df_new = pd.DataFrame(new_rows)
 
-    disp_cols = ["soil","vege","rainfall","irrigation",
+    disp_cols = ["soil","vege","slope_pct","slope_len_m","rainfall","irrigation",
                  "soil_evap","transp","runoff","drainage"]
     if "erosion_t_ha" in df_new.columns:
         disp_cols.append("erosion_t_ha")
@@ -1153,6 +1206,7 @@ else:
     df_disp.insert(0, "Name", [f"Sim {i+1}" for i in range(len(df_disp))])
     df_disp = df_disp.rename(columns={
         "soil": "Soil Type", "vege": "Veg Option",
+        "slope_pct": "Slope\n(%)", "slope_len_m": "Slope len.\n(m)",
         "rainfall": "Rainfall\n(mm)", "irrigation": "Irrigation\n(mm)",
         "soil_evap": "Soil Evap\n(mm)", "transp": "Transp.\n(mm)",
         "runoff": "Runoff\n(mm)", "drainage": "Drainage\n(mm)",
@@ -1161,6 +1215,7 @@ else:
 
     num_cfg = {c: st.column_config.NumberColumn(format="%.1f")
                for c in df_disp.columns if df_disp[c].dtype == float}
+    num_cfg["Slope len.\n(m)"] = st.column_config.NumberColumn(format="%.0f")
 
     sel = st.dataframe(
         df_disp, width="stretch", hide_index=True,
@@ -1175,10 +1230,9 @@ else:
     d1, d2 = st.columns(2)
     with d1:
         st.download_button(
-            "⬇ Summary CSV",
-            _sum_csv,
+            "⬇ Summary CSV", _sum_csv,
             f"{_group_safe}_{_sim_date}_summary.csv", "text/csv",
-            width="content",
+            width="content", on_click="ignore",
         )
     with d2:
         try:
@@ -1186,26 +1240,20 @@ else:
             _buf = io.BytesIO()
             df_new.to_excel(_buf, index=False)
             st.download_button(
-                "⬇ Summary Excel",
-                _buf.getvalue(),
+                "⬇ Summary Excel", _buf.getvalue(),
                 f"{_group_safe}_{_sim_date}_summary.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                width="content",
+                width="content", on_click="ignore",
             )
         except Exception:
-            st.download_button(
-                "⬇ Summary CSV (2)",
-                _sum_csv,
-                f"{_group_safe}_{_sim_date}_summary2.csv", "text/csv",
-                width="content",
-            )
+            pass
 
     # Individual drill-down
     if sel and sel.selection.rows:
         row_idx  = sel.selection.rows[0]
         row      = new_rows[row_idx]
         key      = f"{row['soil']}||{row['vege']}"
-        run_data = (st.session_state.get("multi_run_store") or {}).get(key)
+        run_data = run_store.get(key)
 
         st.divider()
         st.subheader(f"📈 Sim {row_idx+1}: {row['soil']} × {row['vege']}")
@@ -1214,7 +1262,10 @@ else:
             _monthly_chart(
                 run_data["mon"], run_data["ann"],
                 clim_label, row["soil"], row["vege"],
-                yr_start, yr_end, key_suffix=f"_drill{row_idx}",
+                yr_start, yr_end, _sim_date,
+                slope_txt=run_data.get("slope_txt", ""),
+                run_time=res.get("run_time", ""),
+                key_suffix=f"_drill{row_idx}",
             )
             _ann_table(run_data["ann"], key_suffix=f"_drill{row_idx}")
             _dd = (st.session_state.get("scenario_daily") or {}).get(
@@ -1224,6 +1275,6 @@ else:
                           f"_{yr_start}_{yr_end}_{_sim_date}").replace(" ", "_")[:80]
                 st.download_button("⬇ Daily CSV", _dd.round(4).to_csv().encode(),
                                    f"{_dsafe}_daily.csv", "text/csv",
-                                   key=f"daily_dl{row_idx}")
+                                   key=f"daily_dl{row_idx}", on_click="ignore")
         else:
             st.info("Re-run the simulation to view the individual chart.")
