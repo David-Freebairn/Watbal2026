@@ -4,9 +4,15 @@ Waterbal2026 — entry point.
 Defines the sidebar navigation explicitly (st.navigation), so the entry
 script itself no longer appears as an "app" item in the sidebar.
 """
+from pathlib import Path
+
 import streamlit as st
 
-st.set_page_config(page_title="Waterbal2026", page_icon="💧", layout="wide")
+_ASSETS = Path(__file__).resolve().parent / "assets"
+_ICON   = str(_ASSETS / "watbal_icon.png")     # favicon + sidebar logo
+
+st.set_page_config(page_title="Waterbal2026", page_icon=_ICON, layout="wide")
+st.logo(_ICON, size="large")
 
 pg = st.navigation([
     st.Page("pages/1_Setup_scenarios.py",      title="Setup scenarios",       icon="⚙️", default=True),
