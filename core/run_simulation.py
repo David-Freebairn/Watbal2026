@@ -244,7 +244,12 @@ def yield_series(df):
 
 def _monthly_means(df, nyears):
     """Monthly totals averaged over all years."""
-    mon = df.groupby(df.index.month).sum(numeric_only=True).div(nyears).round(1)
+    _mon = df.groupby(df.index.month).sum(numeric_only=True).div(nyears)
+    mon = _mon.round(1)
+    # t/ha values are small: 0.1 rounding made the monthly erosion line step
+    for c in ('sediment', 'erosion', 'susp_sed'):
+        if c in _mon.columns:
+            mon[c] = _mon[c].round(3)
     # delta SW per month
     df2 = df.copy()
     df2['_year']  = df2.index.year
