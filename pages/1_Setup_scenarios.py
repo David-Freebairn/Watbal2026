@@ -24,7 +24,8 @@ from core.styles import apply_styles, load_station, set_station
 from core.silo import (ensure_climate_cached, SiloUnavailableError,
                        slice_climate, search_stations, clear_stale_cache)
 from core.reliability import reliability_color, reliability_label, _load as _load_rel
-from core.slope import slope_inputs, file_slope, apply_slope, ls_factor, profile_ls, _file_vals
+from core.slope import (slope_inputs, file_slope, apply_slope, ls_factor,
+                        profile_ls, _file_vals, current_slope, is_edited)
 
 apply_styles()
 clear_stale_cache(max_age_days=7)
@@ -700,9 +701,12 @@ with st.container(border=True):
             slope_override = slope_inputs(soil_sel[0], key="setup_multi")
         elif soil_sel:
             def _fs(f):
-                s_, l_, r_ = _file_vals(f)
-                return f"{f.stem} {s_:g}% × {l_:g} m (LS {ls_factor(s_, l_, r_):.2f})"
-            st.caption("S and L from soil files:  " + "  ·  ".join(_fs(f) for f in soil_sel))
+                s_, l_ = current_slope(f)
+                r_ = _file_vals(f)[2]
+                return (f"{f.stem} {s_:g}% × {l_:g} m (LS {ls_factor(s_, l_, r_):.2f})"
+                        + (" ✏️" if is_edited(f) else ""))
+            st.caption("S and L per soil (✏️ = edited, otherwise from the soil file):  "
+                       + "  ·  ".join(_fs(f) for f in soil_sel))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # HELPERS
@@ -833,20 +837,46 @@ def _monthly_chart(mon, ann, clim_label, soil_name, vege_name, yr_start, yr_end,
             font=dict(size=10, color="#777"),
         )
 
-    # Export button
+    # Export. The PNG is drawn in the browser (plotly's own exporter), so it
+    # works on Streamlit Cloud, where server-side image export (kaleido) needs
+    # a Chrome install that isn't there.
+    _safe = (f"{clim_label}_{soil_name}_{vege_name}_{yr_start}_{yr_end}_{sim_date}"
+             .replace(" ", "_")[:80])
+    _cfg = {
+        "displaylogo": False,
+        "toImageButtonOptions": {"format": "png", "filename": f"{_safe}_monthly",
+                                 "width": 1300, "height": 500, "scale": 2},
+    }
     _fig_key = f"monthly_fig{key_suffix}"
     ec1, ec2 = st.columns([5, 1])
     with ec1:
-        st.plotly_chart(fig, width="stretch", key=_fig_key)
+        st.plotly_chart(fig, width="stretch", key=_fig_key, config=_cfg)
     with ec2:
-        try:
-            _png = fig.to_image(format="png", width=1300, height=500, scale=2)
-            _safe = f"{clim_label}_{soil_name}_{vege_name}_{yr_start}_{yr_end}_{sim_date}".replace(" ","_")[:80]
-            st.download_button("⬇ PNG", _png, f"{_safe}_monthly.png",
-                               "image/png", width="stretch", on_click="ignore",
-                               key=f"dl_png{key_suffix}")
-        except Exception:
-            pass  # kaleido not installed
+        _png_button(fig, _cfg["toImageButtonOptions"], key=f"dl_png{key_suffix}")
+
+
+def _png_button(fig, opts, key):
+    """A '⬇ PNG' button that runs plotly.js Plotly.downloadImage in the browser."""
+    import streamlit.components.v1 as components
+    spec = fig.to_json().replace("</", "<\\/")
+    components.html(f"""
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+ body{{margin:0;font-family:"Source Sans Pro",sans-serif;}}
+ button{{width:100%;height:38px;border:1px solid rgba(49,51,63,.2);border-radius:8px;
+        background:#fff;font-size:15px;cursor:pointer;color:rgb(49,51,63);}}
+ button:hover{{border-color:#ff4b4b;color:#ff4b4b;}}
+</style>
+<button id="b">⬇ PNG</button><div id="g" style="display:none"></div>
+<script>
+ const spec = {spec};
+ const opts = {json.dumps(opts)};
+ document.getElementById('b').onclick = () => {{
+   const g = document.getElementById('g');
+   Plotly.newPlot(g, spec.data, spec.layout, {{staticPlot:true}}).then(() =>
+     Plotly.downloadImage(g, opts));
+ }};
+</script>""", height=44)
 
 def _ann_table(ann, vege_path=None, key_suffix=""):
     rain_m = float(ann["rain"].mean())
@@ -927,7 +957,7 @@ def _annual_out(ann, df_out):
 # ══════════════════════════════════════════════════════════════════════════════
 _inputs_key = (clim_source, clim_label, yr_start, yr_end, multiple,
                tuple(map(str, soil_sel)), tuple(map(str, vege_sel)),
-               slope_override)
+               slope_override, tuple(current_slope(f) for f in soil_sel))
 
 if not soil_sel or not vege_sel:
     st.warning("Select at least one soil and one vegetation file to run.")
@@ -1006,8 +1036,7 @@ if run_btn:
         for soil_path in soil_sel:
             try:
                 profile = _load_profile(soil_path)
-                if slope_override:
-                    profile = apply_slope(profile, *slope_override)
+                profile = apply_slope(profile, *(slope_override or current_slope(soil_path)))
             except Exception as e:
                 import traceback
                 st.warning(f"Skipping soil {soil_path.stem}: {e}")
