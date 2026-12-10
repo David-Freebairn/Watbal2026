@@ -88,9 +88,10 @@ def _text(row: pd.Series | None) -> str | None:
     """First non-empty text value after the label."""
     if row is None:
         return None
-    for v in row.iloc[1:]:
-        if isinstance(v, str) and v.strip():
-            return v.strip()
+    # Value column only (B): the notes column also holds text, and a blank B means "use the default".
+    v = row.iloc[1] if len(row) > 1 else None
+    if isinstance(v, str) and v.strip():
+        return v.strip()
     return None
 
 
