@@ -165,20 +165,23 @@ if st.session_state.get("_show_info"):
 ---
 #### WATBAL2026
 
+
 **Why?**
-Watbal2026 is a reenactment of previous water balance models using Claude to build Python script to explore the logistics of building a stand-alone model that captures the more important functions of previous developments.
+Watbal2026 is a reenactment of previous water balance models (PERFECT, Howleaky) using Claude to build Python script to explore the logistics of building a stand-alone model that captures the more important functions of previous developments. A key challenge was to minimise inputs without degrading model function.
 
 **How?**
-Watbal2026 applies a water balance model to quantitatively describe hydrologic and water quality implications of various climate–soil–vegetation interactions. Calculations are performed on a daily time step using inputs of rainfall, pan evaporation, temperature, crop and soil management descriptions.
+Watbal2026 applies water balance simulation to describe hydrologic and water quality implications of various climate–soil–vegetation interactions. Calculations are performed on a daily time step using inputs of rainfall, pan evaporation, temperature, crop and soil management descriptions.
 Parameters describing soil water, infiltration, deep drainage and erosion are based on experience from instrumented catchment studies over the last 40 years (Thomas et al. 2007).
 This approach builds on previous models: PERFECT (Littleboy et al., 1992); APSIM (McCown et al., 1996) and HowLeaky (Freebairn et al., 2002).
 
 **What has changed from PERFECT and HowLeaky?**
-Watbal2026 keeps the daily soil water balance structure of PERFECT and HowLeaky, but simplifies it wherever data does not support a parameter. A change was kept if it removed a parameter without noticeably worsening the fit to measured runoff, soil water, erosion, suspended sediment loss or wheat yield. The model was calibrated against data from fourteen contour-bay catchments at Greenmount, Greenwood and Wallumbilla (529 daily catchment-events from 188 storm events over 17, 7 and 17 years).
+Watbal2026 keeps the daily soil water balance structure of previous models, but simplifies inputs wherever data does not support a parameter. Watbal2026 was calibrated against data from fourteen contour-bay catchments — five at Greenmount, five at Greenwood and four at Wallumbilla, over 17, 7 and 17 years respectively, comprising 529 daily catchment-events from 188 storm events. This was the first time three datasets were combined to explore implications of more generalise inputs.
 
-- **Runoff:** a curve number (CN) is entered as a familiar bare-soil value. The moisture adjustment is applied with runoff responsive to profile water content. Total cover reduces CN. An adjustment in CN for zero-till (+5) is described by its own soil file.
+The **Watbal2026** www app has a small database of: climate, soil and vegetation descriptors. Verified dataset of observations of runoff (daily and 5-minute hydrographs), sediment concentration, sediment load, soil movement, soil cover, soil roughness for three sets of 4-5 small contour bay catchments at Greenmount, Greenwood and Wallumbilla are included where observations and model estimates can be compared. This app has graphical and tabular output options and inputs can be easily customised using spreadsheet templates (soil and vegetation). Some detail on major processes includes:
+
+- **Runoff:** a curve number (CN) is entered as a familiar bare-soil value. The moisture adjustment is applied with runoff responsive to profile water content. Total cover reduces CN. An adjustment in CN for zero-till (+7) is described by its own soil file.
 - **Soil cracking:** removed as a function as it was not functional in explaining soil water dynamics.
-- **Soil evaporation:** stage 1 evaporation (U) is set to zero and stage 2 (Cona) is sufficient. Top layer depth intervals (0–10 and 10–30 cm) match standard soil sampling depths, and differing configurations had minor influence on evaporation.
+- **Soil evaporation:** stage 1 evaporation (U) is set to zero, and while stage 2 (Cona) is sufficient to describe this important process. Top layer depth intervals (0–10 and 10–30 cm) match standard soil sampling depths, and differing configurations had minor influence on evaporation.
 - **Crop water use:** transpiration is driven by green cover only. The root extraction factor (kl) is removed, and water stress begins once plant-available water falls below 75% of capacity. Yield is derived from transpiration (T) × water use efficiency (WUE) × harvest index (HI).
 - **Erosion:** soil movement and sediment loss use an exponential relationship between cover and a soil constant, soil erodibility (K) and a slope–slope length term (LS).
 - **Water balance:** closes every day, removing previous errors.
@@ -193,6 +196,8 @@ Watbal2026 keeps the daily soil water balance structure of PERFECT and HowLeaky,
 If a multiple scenario is applied, a summary table and download options are provided. Watbal2026 stores previous simulation summaries until they are cleared.
 
 **Daily diagnostics** supports graphical inspection of daily components of a simulation with several output options available.
+
+** Graphical and tabular outputs** can be exported.
 
 ---
 **Some history**
