@@ -19,18 +19,18 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 try:
     from .soil         import read_prm, init_sw
-    from .vege         import read_vege, get_vege_state
+    from .vege         import read_vege, get_vege_state, VegeTemplate
     from .cover_excel  import read_cover_excel, get_cover_state
     from .waterbalance import daily_water_balance
 except ImportError:
     try:
         from core.soil         import read_prm, init_sw
-        from core.vege         import read_vege, get_vege_state
+        from core.vege         import read_vege, get_vege_state, VegeTemplate
         from core.cover_excel  import read_cover_excel, get_cover_state
         from core.waterbalance import daily_water_balance
     except ImportError:
         from soil         import read_prm, init_sw
-        from vege         import read_vege, get_vege_state
+        from vege         import read_vege, get_vege_state, VegeTemplate
         from cover_excel  import read_cover_excel, get_cover_state
         from waterbalance import daily_water_balance
 
@@ -110,10 +110,18 @@ def _run_daily(met_df, profile, get_state_fn):
         year = date.year
         day_yield = 0.0
 
-        # Safety: force harvest at year boundary if still in season
+        # Season rules, from the vege file's plant day (PanPlantDay) and days to harvest:
+        #   plant day > 0 and days < 365  -> one crop season a year, yield at its end
+        #   plant day > 0 and days >= 365 -> perennial / opportunity cover (pasture, trees,
+        #                                    opportunity cropping): yield = T summed over the
+        #                                    calendar year x TUE x HI, booked on 31 December
+        #   otherwise                      -> season = green cover > 1 %, yield when it ends
         _season_by_dates = (getattr(get_state_fn, '_plant_day', 0) > 0 and
                             0 < getattr(get_state_fn, '_days_ph', 0) < 365)
-        if in_season and not _season_by_dates and year != getattr(get_state_fn, '_prev_year', year):
+        _season_annual = (getattr(get_state_fn, '_plant_day', 0) > 0 and
+                          getattr(get_state_fn, '_days_ph', 0) >= 365)
+        # Safety: force harvest at year boundary if still in season
+        if in_season and not _season_by_dates and not _season_annual and year != getattr(get_state_fn, '_prev_year', year):
             wue = getattr(get_state_fn, '_wue', 0.0)
             hi  = getattr(get_state_fn, '_hi',  0.0)
             prev_year = getattr(get_state_fn, '_prev_year', year - 1)
@@ -138,6 +146,17 @@ def _run_daily(met_df, profile, get_state_fn):
                 in_season = True
                 season_transp += float(out['transp'])
             elif in_season:
+                wue = getattr(get_state_fn, '_wue', 0.0)
+                hi  = getattr(get_state_fn, '_hi',  0.0)
+                if wue > 0 and hi > 0:
+                    day_yield = round(season_transp * wue / 1000.0 * hi, 3)
+                annual_yield[year] = day_yield
+                season_transp = 0.0
+                in_season     = False
+        elif _season_annual:
+            in_season = True
+            season_transp += float(out['transp'])
+            if date.month == 12 and date.day == 31:
                 wue = getattr(get_state_fn, '_wue', 0.0)
                 hi  = getattr(get_state_fn, '_hi',  0.0)
                 if wue > 0 and hi > 0:
@@ -285,15 +304,28 @@ def _make_vege_fn(vege_obj):
 
 
 def _make_cover_fn(cover_obj):
-    """Returns a get_state(doy) function from a parsed Excel cover object."""
-    def fn(doy):
-        green, total, roots = get_cover_state(cover_obj, doy)
-        return green, total, roots
-    fn._wue               = float(getattr(cover_obj, "tue", 0.0))
-    fn._hi                = float(getattr(cover_obj, "hi",  0.0))
-    fn._sw_prop_no_stress = float(getattr(cover_obj, "sw_prop_no_stress", 0.2))
-    fn._name              = cover_obj.name
-    return fn
+    """Returns a get_state(doy) function from a parsed Excel cover object.
+
+    The Excel schedule is turned into the same VegeTemplate a .vege file gives, so an Excel
+    vege description and the equivalent .vege run identically: residue and green interpolated
+    separately and combined, roots held through the crop season, and yield taken over
+    PanPlantDay + DaysPlantingToHarvest. (Before Dec 2026 the Excel path interpolated total
+    cover, held roots on green > 1 % and ignored the plant day and days to harvest.)
+    """
+    vt = VegeTemplate(
+        name=cover_obj.name, model_type=1,
+        pan_plant_day=int(getattr(cover_obj, "plant_day", 0) or 0),
+        sw_prop_no_stress=float(getattr(cover_obj, "sw_prop_no_stress", 0.2)),
+        days_plant_harvest=int(getattr(cover_obj, "days_to_harvest", 0) or 0),
+        cover_input_option=0,
+        water_use_effic=float(getattr(cover_obj, "tue", 0.0)),
+        harvest_index=float(getattr(cover_obj, "hi", 0.0)),
+        max_total_cover=1.0,
+        doy=np.asarray(cover_obj.doy, dtype=float),
+        green_cover=np.asarray(cover_obj.green_cover, dtype=float),
+        total_cover=np.asarray(cover_obj.residue_cover, dtype=float),   # z column = residue, as in .vege
+        root_depth=np.asarray(cover_obj.root_depth, dtype=float))
+    return _make_vege_fn(vt)
 
 
 def _make_inline_fn(schedule):
