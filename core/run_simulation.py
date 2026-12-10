@@ -110,10 +110,18 @@ def _run_daily(met_df, profile, get_state_fn):
         year = date.year
         day_yield = 0.0
 
-        # Safety: force harvest at year boundary if still in season
+        # Season rules, from the vege file's plant day (PanPlantDay) and days to harvest:
+        #   plant day > 0 and days < 365  -> one crop season a year, yield at its end
+        #   plant day > 0 and days >= 365 -> perennial / opportunity cover (pasture, trees,
+        #                                    opportunity cropping): yield = T summed over the
+        #                                    calendar year x TUE x HI, booked on 31 December
+        #   otherwise                      -> season = green cover > 1 %, yield when it ends
         _season_by_dates = (getattr(get_state_fn, '_plant_day', 0) > 0 and
                             0 < getattr(get_state_fn, '_days_ph', 0) < 365)
-        if in_season and not _season_by_dates and year != getattr(get_state_fn, '_prev_year', year):
+        _season_annual = (getattr(get_state_fn, '_plant_day', 0) > 0 and
+                          getattr(get_state_fn, '_days_ph', 0) >= 365)
+        # Safety: force harvest at year boundary if still in season
+        if in_season and not _season_by_dates and not _season_annual and year != getattr(get_state_fn, '_prev_year', year):
             wue = getattr(get_state_fn, '_wue', 0.0)
             hi  = getattr(get_state_fn, '_hi',  0.0)
             prev_year = getattr(get_state_fn, '_prev_year', year - 1)
@@ -138,6 +146,17 @@ def _run_daily(met_df, profile, get_state_fn):
                 in_season = True
                 season_transp += float(out['transp'])
             elif in_season:
+                wue = getattr(get_state_fn, '_wue', 0.0)
+                hi  = getattr(get_state_fn, '_hi',  0.0)
+                if wue > 0 and hi > 0:
+                    day_yield = round(season_transp * wue / 1000.0 * hi, 3)
+                annual_yield[year] = day_yield
+                season_transp = 0.0
+                in_season     = False
+        elif _season_annual:
+            in_season = True
+            season_transp += float(out['transp'])
+            if date.month == 12 and date.day == 31:
                 wue = getattr(get_state_fn, '_wue', 0.0)
                 hi  = getattr(get_state_fn, '_hi',  0.0)
                 if wue > 0 and hi > 0:
