@@ -167,6 +167,7 @@ def _run_daily(met_df, profile, get_state_fn):
             'transp'     : out['transp'],
             'drainage'   : out['drainage'],
             'erosion'    : out['sediment'],
+            'susp_sed'   : out.get('susp_sed', 0.0),   # suspended sediment (t/ha); 0 unless SuspSedConc_A is set
             'pasw'       : round(pasw, 2),
             'green_cover': green_pct,
             'residue_cover': residue_pct,

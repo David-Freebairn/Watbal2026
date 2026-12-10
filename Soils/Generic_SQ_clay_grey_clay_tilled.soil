@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SoilDataTemplate>
+  <SoilType text="Generic SQ clay, grey clay, tilled" Description="Grey clay, generic southern Queensland clay, PAWC 256 mm" Comments="Generic southern Queensland clay (Dec 2026). Soil water limits measured at Greenwood (Acland); runoff, evaporation and erosion parameters are generic, the same in every generic clay file. CN 80 (tilled), K 0.5, Cona 7, U 0, CN reduction 14.8, sediment cover coefficient 0.060, suspended concentration A 12.4 g/L. Fitted as shared values across the Greenmount, Greenwood and Wallumbilla contour bay catchments (10 catchments, 1976-96). Expect site runoff and sediment within about +-25 % (those three sites: runoff P:O 1.28, 0.81, 0.88); treatment differences come from the vege file. Set FieldSlope and SlopeLength to your paddock (values here are from Greenwood (Acland)). See generic_soils.md in Soils and model_science.md. Data: Southern Queensland small catchment data, doi:10.5281/zenodo.24772738.">
+    <HorizonCount>6</HorizonCount>
+    <LayerDepth Count="6" value1="100" value2="300" value3="600" value4="900" value5="1200" value6="1500" Units="mm"/>
+    <InSituAirDryMoist Count="6" value1="8" value2="8" value3="25" value4="23" value5="22" value6="23" Units="%Vol"/>
+    <WiltingPoint Count="6" value1="21" value2="25" value3="25" value4="23" value5="22" value6="23" Units="%Vol"/>
+    <FieldCapacity Count="6" value1="43" value2="43" value3="43" value4="43" value5="39" value6="34" Units="%Vol"/>
+    <SatWaterCont Count="6" value1="53" value2="53" value3="53" value4="53" value5="49" value6="44" Units="%Vol"/>
+    <MaxDailyDrainRate Count="6" value1="100" value2="100" value3="100" value4="100" value5="100" value6="12" Units="mm/day"/>
+    <BulkDensity Count="6" value1="1" value2="1.2" value3="1.4" value4="1.5" value5="1.5" value6="1.5" Units="g/cm^3"/>
+    <PAWC Count="6" value1="22" value2="36" value3="54" value4="60" value5="51" value6="33" Units="mm" Comments=" (Total = 258mm)"/>
+    <Stage2SoilEvap_Cona>7</Stage2SoilEvap_Cona>
+    <Stage1SoilEvap_U>0</Stage1SoilEvap_U>
+    <RunoffCurveNumber>80</RunoffCurveNumber>
+    <RedInCNAtFullCover>14.8</RedInCNAtFullCover>
+    <MaxRedInCNDueToTill>0</MaxRedInCNDueToTill>
+    <RainToRemoveRough>0</RainToRemoveRough>
+    <USLE_K>0.5</USLE_K>
+    <USLE_P>1</USLE_P>
+    <FieldSlope>5</FieldSlope>
+    <SlopeLength>35</SlopeLength>
+    <RillRatio>1</RillRatio>
+    <AMCMode>howleaky</AMCMode>
+    <CNReferenceWetness>0.25</CNReferenceWetness>
+    <SedCoverCoef>0.060</SedCoverCoef>
+    <SuspSedConc_A>12.4</SuspSedConc_A>
+  </SoilType>
+</SoilDataTemplate>
