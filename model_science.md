@@ -111,9 +111,9 @@ The jump from v1.0 to v1.1 data reflects the event-sheet realignment (align\_to\
 
 ## Generic soils for new users
 
-Six generic southern Queensland clay soil files (`Soils/Generic_SQ_clay_*.soil`) are for users with no runoff or erosion data. The soil water limits are measured profiles (black earth, grey clay, brown sodosol). All other parameters are shared values from one fit to the three catchments: CN 80 tilled / 87 zero till, K 0.5, Cona 7, U 0, CN reduction 14.8, sediment cover coefficient 0.060 and suspended concentration A 12.4 g/L. Management enters only through the vege file.
+Six generic southern Queensland clay soil files (Excel files in `Soils/Contour bay catchments 2026`) are for users with no runoff or erosion data. The soil water limits are measured profiles (black earth, grey clay, brown sodosol). All other parameters are shared values from one fit to the three catchments: CN 80 tilled / 87 zero till, K 0.5, Cona 7, U 0, CN reduction 14.8, sediment cover coefficient 0.060 and suspended concentration A 12.4 g/L. Management enters only through the vege file.
 
-Against site-fitted values, the generic set keeps pooled runoff, soil movement and suspended load P:O at 1.00–1.02, with 3-day runoff NSE 0.74 against 0.76. Site runoff P:O ranges from 0.81 to 1.28, and treatment differences within a site are kept. The derivation, the costs and when to depart from the generic values are in `Soils/generic_soils.md`.
+Against site-fitted values, the generic set keeps pooled runoff, soil movement and suspended load P:O at 1.00–1.02, with 3-day runoff NSE 0.74 against 0.76. Site runoff P:O ranges from 0.81 to 1.28, and treatment differences within a site are kept. The derivation, the costs and when to depart from the generic values are in `Soils/Contour bay catchments 2026/README.md`.
 
 ## Open issues
 
