@@ -684,6 +684,28 @@ with st.container(border=True):
                 f"({len(soil_sel)} soil{'s' if len(soil_sel)>1 else ''} × "
                 f"{len(vege_sel)} vegetation)")
 
+    # TEMPORARY: manual CN edit (remove this block, _apply_cn_override and its two calls
+    # when the app is operational)
+    with st.expander("Edit CN (temporary testing option)"):
+        _cn_cur = ""
+        try:
+            if soil_sel:
+                _p0 = _load_profile(soil_sel[0])
+                _cn_cur = getattr(_p0, "cn_input", None) or _p0.cn2_bare
+                _cn_cur = f" Current value for {soil_sel[0].stem}: {float(_cn_cur):.1f}."
+        except Exception:
+            pass
+        st.checkbox("Override CN for this run", key="cn_override_on")
+        st.number_input(
+            "CN (bare soil, average wetness)", min_value=30.0, max_value=99.0,
+            value=80.0,
+            step=0.5, format="%.1f", key="cn_override_val",
+            disabled=not st.session_state.get("cn_override_on", False),
+        )
+        st.caption("Applies to every soil selected, in both single and multiple runs, "
+                   "and is added to the soil name in results (e.g. [CN 82]). "
+                   "The soil files are not changed." + _cn_cur)
+
     if multiple:
         station = load_station()
         _clim_prefix = (station['name'].split()[0] if clim_source == 'silo' and station
@@ -751,6 +773,26 @@ def _load_profile(soil_path):
     else:
         from core.soil import read_prm
         return read_prm(soil_path)
+
+def _apply_cn_override(profile):
+    """TEMPORARY (remove when the app is operational): replace the soil's entered
+    bare-soil CN with the value typed in the 'Edit CN' box. Same convention as the
+    soil files: CN at average wetness, converted internally for the uncapped AMC."""
+    if not st.session_state.get("cn_override_on"):
+        return profile
+    cn_new = float(st.session_state.get("cn_override_val", 0) or 0)
+    if cn_new <= 0:
+        return profile
+    if getattr(profile, "_cn_converted", False):
+        from core.soil import cn_input_to_internal
+        w = getattr(profile, "cn_reference_wetness", None)
+        profile.cn2_bare = (cn_input_to_internal(cn_new, w) if w is not None
+                            else cn_input_to_internal(cn_new))
+    else:
+        profile.cn2_bare = cn_new
+    profile.cn_input = cn_new
+    profile.name = f"{profile.name} [CN {cn_new:g}]"
+    return profile
 
 def _load_vege(vege_path):
     ext = vege_path.suffix.lower()
@@ -941,7 +983,7 @@ if not multiple:
 
     with st.spinner("Running simulation…"):
         try:
-            profile   = _load_profile(soil_path)
+            profile   = _apply_cn_override(_load_profile(soil_path))
             get_state = _load_vege(vege_path)
             ann, mon, err, df_out = _run_one(met_df, profile, get_state, nyears)
         except Exception as e:
@@ -1064,7 +1106,7 @@ else:
 
     for soil_path in soil_sel:
         try:
-            profile = _load_profile(soil_path)
+            profile = _apply_cn_override(_load_profile(soil_path))
         except Exception as e:
             import traceback
             st.warning(f"Skipping soil {soil_path.stem}: {e}")
