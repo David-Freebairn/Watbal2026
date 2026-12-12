@@ -1,5 +1,6 @@
 """
-soil_to_xlsx.py — convert .soil / .xml soil files to Watbal2026 Excel soils, and list them side by side.
+soil_to_xlsx.py — convert .soil / .xml soil files, and re-lay existing Excel soils, into the
+standard Watbal2026 Excel soil format, and list them side by side.
 
 Usage
     python soil_to_xlsx.py FILE_OR_FOLDER [MORE ...] [-o OUTPUT_FOLDER]
@@ -7,7 +8,7 @@ Usage
     python soil_to_xlsx.py "Deep_heavy_clay_PAWC_335.soil"
     python soil_to_xlsx.py old_soils/ -o converted/
 
-For every .soil or .xml file it writes:
+For every .soil, .xml or Excel soil (.xlsx) file it writes:
   - <name>.xlsx in the layout of Soils/Watbal2026_soil_template.xlsx, with
       row 2   PAWC total (mm), calculated from FC - WP and the layer depths,
               beside the total stated in the source file and the profile depth;
@@ -33,7 +34,9 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = HERE / "Soils" / "Watbal2026_soil_template.xlsx"
+# Template: beside this script (stand-alone kit) or in Soils/ (inside the Watbal2026 folder)
+TEMPLATE = next((t for t in (HERE / "Watbal2026_soil_template.xlsx", HERE / "Soils" / "Watbal2026_soil_template.xlsx")
+                 if t.exists()), HERE / "Watbal2026_soil_template.xlsx")
 
 LAYER_ROWS = {"LayerDepth": 4, "InSituAirDryMoist": 5, "WiltingPoint": 6, "FieldCapacity": 7,
               "SatWaterCont": 8, "MaxDailyDrainRate": 9, "BulkDensity": 10}
@@ -74,15 +77,111 @@ def read_source(path: Path) -> dict:
                 scal[tag] = _num(t)
             except ValueError:
                 scal[tag] = t
+    return _finish(path, st.get("text") or path.stem, st.get("Description") or "",
+                   (st.get("Comments") or "").replace("\r", ""), n, layers, scal)
+
+
+XLSX_LABELS = [  # (tag, test on the lower-case label in column A); first matching row wins
+    ("HorizonCount", lambda t: "number" in t and "horizon" in t),
+    ("LayerDepth", lambda t: "layer" in t and "depth" in t),
+    ("InSituAirDryMoist", lambda t: "air" in t and "dry" in t),
+    ("WiltingPoint", lambda t: "wilting" in t),
+    ("FieldCapacity", lambda t: "field" in t and "capacity" in t),
+    ("SatWaterCont", lambda t: t.startswith("sat")),
+    ("MaxDailyDrainRate", lambda t: "drain" in t and "deliv" not in t),
+    ("BulkDensity", lambda t: "bulk" in t),
+    ("PAWC", lambda t: t.startswith("pawc") and "total" not in t),
+    ("Stage1SoilEvap_U", lambda t: "stage 1" in t),
+    ("Stage2SoilEvap_Cona", lambda t: "stage 2" in t or "cona" in t),
+    ("RunoffCurveNumber", lambda t: "curve number" in t),
+    ("RedInCNAtFullCover", lambda t: "cn reduction" in t and "till" not in t),
+    ("USLE_K", lambda t: "erodib" in t),
+    ("FieldSlope", lambda t: "slope" in t and "length" not in t),
+    ("SlopeLength", lambda t: "slope" in t and "length" in t),
+    ("USLE_P", lambda t: "practice" in t or t.startswith("p factor")),
+    ("MaxRedInCNDueToTill", lambda t: "cn" in t and "till" in t),
+    ("RainToRemoveRough", lambda t: "rough" in t),
+    ("SedDelivRatio", lambda t: "deliv" in t),
+    ("RillRatio", lambda t: "rill" in t),
+    ("AMCMode", lambda t: "amc" in t),
+    ("SedCoverCoef", lambda t: "sediment" in t and "cover" in t and "coef" in t),
+    ("SedimentWinterFraction", lambda t: "sediment" in t and "winter" in t),
+    ("CoverWinterFraction", lambda t: "cover" in t and "winter" in t and "sediment" not in t),
+    ("StormPeakDOY", lambda t: "storm" in t),
+    ("CNReferenceWetness", lambda t: "reference" in t and "wet" in t),
+    ("SuspSedConc_A", lambda t: "suspended" in t),
+]
+
+
+def read_source_xlsx(path: Path) -> dict:
+    """Read an Excel soil (Watbal2026 template layout, any version) into plain values."""
+    wb = openpyxl.load_workbook(path, data_only=True)
+    ws = wb.active
+    for w in wb.worksheets:
+        if "soil" in w.title.lower() or "descr" in w.title.lower():
+            ws = w
+            break
+    rows, name, comments, description = {}, None, "", ""
+    for r in range(1, ws.max_row + 1):
+        a = ws.cell(r, 1).value
+        if a is None:
+            continue
+        t = str(a).strip().lower()
+        if name is None and ("soil name" in t or t == "name"):
+            v = ws.cell(r, 2).value
+            name = v.strip() if isinstance(v, str) and v.strip() else None
+            d = ws.cell(r, 8).value
+            description = d.strip() if isinstance(d, str) else ""
+            continue
+        if t == "notes":
+            v = ws.cell(r, 8).value or ws.cell(r, 2).value
+            comments = str(v) if v else ""
+            continue
+        for tag, test in XLSX_LABELS:
+            if tag not in rows and test(t):
+                rows[tag] = r
+                break
+    if "HorizonCount" not in rows or "LayerDepth" not in rows:
+        raise ValueError("not an Excel soil file (no 'Number of Horizons' / 'Layer Depth' rows)")
+    n = int(float(ws.cell(rows["HorizonCount"], 2).value))
+    if n > 6:
+        raise ValueError(f"{n} layers; the Excel template holds at most 6")
+
+    def row_vals(tag):
+        if tag not in rows:
+            return [None] * n
+        vals = [ws.cell(rows[tag], c).value for c in range(2, 8)]
+        out = [_num(v) if isinstance(v, (int, float)) else None for v in vals][:n]
+        return out + [None] * (n - len(out))
+
+    layers = {tag: row_vals(tag) for tag in list(LAYER_ROWS) + ["PAWC"]}
+    for tag in ("LayerDepth", "WiltingPoint", "FieldCapacity", "SatWaterCont"):
+        if any(v is None for v in layers[tag]):
+            raise ValueError(f"missing values in the {tag} row")
+    scal = {}
+    for tag in list(SCALAR_ROWS) + list(OPTIONAL_ROWS):
+        if tag in rows:
+            v = ws.cell(rows[tag], 2).value
+            if isinstance(v, (int, float)):
+                scal[tag] = _num(v)
+            elif isinstance(v, str) and v.strip():
+                scal[tag] = v.strip()
+    return _finish(path, name or path.stem, description, comments, n, layers, scal)
+
+
+def _finish(path, name, description, comments, n, layers, scal):
     depth = layers["LayerDepth"]
     thick = [depth[0]] + [depth[i] - depth[i - 1] for i in range(1, n)]
     pawc = [(fc - wp) * t / 100.0 for fc, wp, t in zip(layers["FieldCapacity"], layers["WiltingPoint"], thick)]
     stated = layers["PAWC"]
-    return dict(path=path, name=st.get("text") or path.stem, description=st.get("Description") or "",
-                comments=(st.get("Comments") or "").replace("\r", ""), n=n, layers=layers, scalars=scal,
-                pawc_layers=pawc, pawc_total=sum(pawc),
+    return dict(path=path, name=name, description=description, comments=comments, n=n, layers=layers,
+                scalars=scal, pawc_layers=pawc, pawc_total=sum(pawc),
                 pawc_stated=(sum(v for v in stated if v is not None) if any(v is not None for v in stated) else None),
                 depth=depth[-1])
+
+
+def read_any(path: Path) -> dict:
+    return read_source_xlsx(path) if path.suffix.lower() == ".xlsx" else read_source(path)
 
 
 def write_xlsx(s: dict, out: Path) -> None:
@@ -145,7 +244,9 @@ def write_xlsx(s: dict, out: Path) -> None:
 
     ws["A33"] = "Notes"
     ws["A33"]._style = ws["A29"]._style
-    ws["H33"] = f"Converted from {s['path'].name}. " + s["comments"]
+    prev = s["comments"]
+    tag = f"Converted from {s['path'].name}."
+    ws["H33"] = prev if prev.startswith("Converted from") else (tag + " " + prev).strip()
     ws["H33"]._style = ws["H29"]._style
 
     # Chart helper block (M20:Q25) and axes
@@ -216,7 +317,7 @@ def write_summary(soils: list, out: Path) -> None:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Convert .soil/.xml soil files to Watbal2026 Excel soils and summarise them.")
-    ap.add_argument("inputs", nargs="+", help=".soil or .xml files, or folders holding them")
+    ap.add_argument("inputs", nargs="+", help=".soil, .xml or .xlsx soil files, or folders holding them")
     ap.add_argument("-o", "--out", help="output folder (default: next to each input file)")
     a = ap.parse_args(argv)
     if not TEMPLATE.exists():
@@ -224,21 +325,28 @@ def main(argv=None):
     files = []
     for x in a.inputs:
         p = Path(x)
-        files += sorted([*p.glob("*.soil"), *p.glob("*.xml")]) if p.is_dir() else [p]
+        files += sorted([*p.glob("*.soil"), *p.glob("*.xml"), *p.glob("*.xlsx")]) if p.is_dir() else [p]
+    files = [f for f in files if not f.name.startswith("~$") and f.name not in ("soil_summary.xlsx", TEMPLATE.name)]
     if not files:
-        sys.exit("No .soil or .xml files found.")
-    soils = []
+        sys.exit("No .soil, .xml or .xlsx files found.")
+    soils, written = [], set()
     for f in files:
         try:
-            s = read_source(f)
+            s = read_any(f)
         except Exception as e:
             print(f"SKIP {f.name}: {e}")
             continue
         out_dir = Path(a.out) if a.out else f.parent
         out_dir.mkdir(parents=True, exist_ok=True)
-        write_xlsx(s, out_dir / (f.stem + ".xlsx"))
+        target = out_dir / (f.stem + ".xlsx")
+        if target.resolve() == f.resolve():
+            target = out_dir / (f.stem + " (reformatted).xlsx")
+        if target in written:
+            target = out_dir / f"{f.stem} (from {f.suffix.lstrip('.')}).xlsx"
+        written.add(target)
+        write_xlsx(s, target)
         stated = f"  (file states {s['pawc_stated']:g})" if s["pawc_stated"] is not None else ""
-        print(f"{f.name:45s} -> {f.stem}.xlsx   PAWC {s['pawc_total']:6.1f} mm{stated}   depth {s['depth']:g} mm")
+        print(f"{f.name:45s} -> {target.name}   PAWC {s['pawc_total']:6.1f} mm{stated}   depth {s['depth']:g} mm")
         soils.append(s)
     if soils:
         out_dir = Path(a.out) if a.out else soils[0]["path"].parent
